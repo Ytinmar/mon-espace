@@ -1,8 +1,9 @@
 import { BarChart3, Flame, Lightbulb, Minus, Sparkles, TrendingDown, TrendingUp } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { useCategoryMap, useGoals, useHabitLogs, useHabits, useSettings, useTasks, useToday, useXpEvents } from '../../data/hooks';
+import { useCategoryMap, useFocusSessions, useGoals, useHabitLogs, useHabits, useSettings, useTasks, useToday, useXpEvents } from '../../data/hooks';
 import { addDays, diffDays, formatDayMonth, formatDuration, WEEKDAYS_ABBR } from '../../domain/dates';
 import { isWeekly } from '../../domain/habits';
+import { minutesBetween } from '../../domain/focus';
 import {
   activityByDay,
   bucketValues,
@@ -43,6 +44,7 @@ export function StatsPage() {
   const habits = useHabits(true);
   const logs = useHabitLogs();
   const xp = useXpEvents();
+  const focus = useFocusSessions();
   const goals = useGoals();
   const settings = useSettings();
   const cats = useCategoryMap();
@@ -100,6 +102,10 @@ export function StatsPage() {
   const momentTotal = data.moments.reduce((a, b) => a + b, 0);
   const timeTotal = data.time.reduce((s, [, m]) => s + m, 0);
   const goalsExist = (goals?.length ?? 0) > 0;
+  const focusMin = {
+    cur: minutesBetween(focus ?? [], def.from, def.to),
+    prev: minutesBetween(focus ?? [], def.prevFrom, def.prevTo),
+  };
 
   return (
     <div className="page stats-page">
@@ -114,7 +120,7 @@ export function StatsPage() {
         <Segmented value={period} options={PERIODS} onChange={setPeriod} label="Période" />
       </div>
 
-      {!data.hasAny ? (
+      {!data.hasAny && !(focus?.length) ? (
         <div className="card">
           <Empty
             icon={<BarChart3 size={28} />}
@@ -145,6 +151,14 @@ export function StatsPage() {
               note={data.usedDays < cur.days ? "depuis ta première utilisation" : 'au moins une chose cochée'}
             />
             <Kpi label="XP gagnés" value={String(cur.xp)} delta={data.prevHasData ? deltaCount(cur.xp, prev.xp) : undefined} prevLabel={PREV_LABEL[period]} />
+            {focusMin.cur + focusMin.prev > 0 && (
+              <Kpi
+                label="Concentration"
+                value={formatDuration(focusMin.cur)}
+                delta={data.prevHasData ? deltaMinutes(focusMin.cur, focusMin.prev) : undefined}
+                prevLabel={PREV_LABEL[period]}
+              />
+            )}
             {goalsExist && (
               <Kpi
                 label="Étapes d'objectifs"
@@ -371,6 +385,12 @@ function deltaCount(cur: number, prev: number): Delta {
   const d = cur - prev;
   if (d === 0) return { dir: 'same', text: 'stable' };
   return { dir: d > 0 ? 'up' : 'down', text: `${d > 0 ? '+' : '−'}${Math.abs(d)}` };
+}
+
+function deltaMinutes(cur: number, prev: number): Delta {
+  const d = cur - prev;
+  if (d === 0) return { dir: 'same', text: 'stable' };
+  return { dir: d > 0 ? 'up' : 'down', text: `${d > 0 ? '+' : '−'}${formatDuration(Math.abs(d))}` };
 }
 
 function deltaPoints(cur: number, prev: number): Delta {

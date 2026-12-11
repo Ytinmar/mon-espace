@@ -1,6 +1,8 @@
-import { BarChart3, CalendarDays, NotebookPen, LayoutDashboard, Settings as SettingsIcon, Sparkles, Target, type LucideIcon } from 'lucide-react';
+import { BarChart3, CalendarDays, Ellipsis, NotebookPen, Timer, LayoutDashboard, Settings as SettingsIcon, Sparkles, Target, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSettings } from './data/hooks';
+import { FocusEngine, FocusPill } from './features/focus/FocusEngine';
+import { FocusPage } from './features/focus/FocusPage';
 import { GoalsPage } from './features/goals/GoalsPage';
 import { HabitsPage } from './features/habits/HabitsPage';
 import { JournalPage } from './features/journal/JournalPage';
@@ -10,19 +12,21 @@ import { TaskSheetsProvider } from './features/planning/TaskSheets';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { TodayPage } from './features/today/TodayPage';
 import { applyTheme } from './theme/theme';
-import { ToastProvider } from './ui/components';
+import { Sheet, ToastProvider } from './ui/components';
 import { UpdateBanner } from './ui/UpdateBanner';
 
-type Route = 'today' | 'planning' | 'habits' | 'goals' | 'stats' | 'journal' | 'settings';
+type Route = 'today' | 'planning' | 'habits' | 'goals' | 'stats' | 'journal' | 'focus' | 'settings';
 
-const NAV: { route: Route; label: string; short: string; icon: LucideIcon }[] = [
-  { route: 'today', label: "Aujourd'hui", short: 'Accueil', icon: LayoutDashboard },
-  { route: 'planning', label: 'Planning', short: 'Planning', icon: CalendarDays },
-  { route: 'habits', label: 'Habitudes', short: 'Habitudes', icon: Sparkles },
-  { route: 'goals', label: 'Objectifs', short: 'Objectifs', icon: Target },
-  { route: 'stats', label: 'Statistiques', short: 'Stats', icon: BarChart3 },
-  { route: 'journal', label: 'Journal', short: 'Journal', icon: NotebookPen },
-  { route: 'settings', label: 'Réglages', short: 'Réglages', icon: SettingsIcon },
+/** `phone` : présent dans la barre d'onglets de l'iPhone (les autres sont dans « Plus »). */
+const NAV: { route: Route; label: string; short: string; icon: LucideIcon; phone: boolean }[] = [
+  { route: 'today', label: "Aujourd'hui", short: 'Accueil', icon: LayoutDashboard, phone: true },
+  { route: 'planning', label: 'Planning', short: 'Planning', icon: CalendarDays, phone: true },
+  { route: 'habits', label: 'Habitudes', short: 'Habitudes', icon: Sparkles, phone: true },
+  { route: 'goals', label: 'Objectifs', short: 'Objectifs', icon: Target, phone: false },
+  { route: 'focus', label: 'Concentration', short: 'Focus', icon: Timer, phone: true },
+  { route: 'journal', label: 'Journal', short: 'Journal', icon: NotebookPen, phone: false },
+  { route: 'stats', label: 'Statistiques', short: 'Stats', icon: BarChart3, phone: false },
+  { route: 'settings', label: 'Réglages', short: 'Réglages', icon: SettingsIcon, phone: false },
 ];
 
 const readRoute = (): Route => {
@@ -33,6 +37,7 @@ const readRoute = (): Route => {
 
 export function App() {
   const [route, setRoute] = useState<Route>(readRoute);
+  const [more, setMore] = useState(false);
   const settings = useSettings();
 
   useEffect(() => {
@@ -65,12 +70,35 @@ export function App() {
               </span>
               <span>Mon espace</span>
             </div>
-            {NAV.slice(0, 6).map((n) => (
-              <NavItem key={n.route} item={n} active={route === n.route} onClick={() => go(n.route)} />
+            {NAV.slice(0, 7).map((n) => (
+              <NavItem key={n.route} item={n} active={route === n.route} onClick={() => go(n.route)} className={n.phone ? '' : 'not-phone'} />
             ))}
             <div className="nav-spacer" />
-            <NavItem item={NAV[6]} active={route === 'settings'} onClick={() => go('settings')} className="nav-settings" />
+            <NavItem item={NAV[7]} active={route === 'settings'} onClick={() => go('settings')} className="not-phone" />
+            <button className={`nav-item phone-only-flex ${!NAV.find((n) => n.route === route)?.phone ? 'active' : ''}`} onClick={() => setMore(true)}>
+              <Ellipsis size={22} />
+              <span className="label-short">Plus</span>
+            </button>
           </nav>
+          {more && (
+            <Sheet title="Plus" onClose={() => setMore(false)}>
+              <div className="more-grid">
+                {NAV.filter((n) => !n.phone).map((n) => (
+                  <button
+                    key={n.route}
+                    className={`more-item ${route === n.route ? 'active' : ''}`}
+                    onClick={() => {
+                      setMore(false);
+                      go(n.route);
+                    }}
+                  >
+                    <n.icon size={24} />
+                    {n.label}
+                  </button>
+                ))}
+              </div>
+            </Sheet>
+          )}
           <main className="main">
             <UpdateBanner />
             {route === 'today' && <TodayPage onNavigate={go} />}
@@ -79,8 +107,11 @@ export function App() {
             {route === 'goals' && <GoalsPage />}
             {route === 'stats' && <StatsPage />}
             {route === 'journal' && <JournalPage />}
+            {route === 'focus' && <FocusPage />}
             {route === 'settings' && <SettingsPage />}
           </main>
+          <FocusEngine />
+          {route !== 'focus' && <FocusPill onOpen={() => go('focus')} />}
         </div>
       </TaskSheetsProvider>
     </ToastProvider>

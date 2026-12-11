@@ -1,7 +1,7 @@
 import { ChevronLeft, Flag, RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { deleteReview, saveReview } from '../../data/actions';
-import { useCategories, useJournal, useReviews } from '../../data/hooks';
+import { useCategories, useFocusSessions, useJournal, useReviews } from '../../data/hooks';
 import type { DayKey, Review, ReviewKind, ReviewSnapshot } from '../../data/types';
 import { formatDayMonth, formatDuration, formatShort, toKey } from '../../domain/dates';
 import { buildSnapshot, ENERGIES, linesOf, MOODS, newReview, periodTitle, previousReview, RATINGS, reviewId } from '../../domain/journal';
@@ -13,9 +13,10 @@ export function ReviewView(props: { kind: ReviewKind; from: DayKey; to: DayKey; 
   const reviews = useReviews();
   const entries = useJournal();
   const categories = useCategories();
-  if (!reviews || !entries) return null;
+  const focus = useFocusSessions();
+  if (!reviews || !entries || !focus) return null;
   const existing = reviews.find((r) => r.id === reviewId(props.kind, props.from));
-  const initial = existing ?? newReview(props.kind, props.from, props.to, buildSnapshot(props.input, entries, categories, props.from, props.to));
+  const initial = existing ?? newReview(props.kind, props.from, props.to, buildSnapshot(props.input, entries, categories, props.from, props.to, focus));
   return <ReviewForm key={initial.id} initial={initial} isNew={!existing} reviews={reviews} {...props} />;
 }
 
@@ -25,6 +26,7 @@ function ReviewForm(props: { initial: Review; isNew: boolean; reviews: Review[];
   const status = useAutosave(r, dirty, saveReview);
   const entries = useJournal() ?? [];
   const categories = useCategories();
+  const focus = useFocusSessions() ?? [];
   const toast = useToast();
   const set = (patch: Partial<Review>) => {
     setR((prev) => ({ ...prev, ...patch }));
@@ -45,7 +47,7 @@ function ReviewForm(props: { initial: Review; isNew: boolean; reviews: Review[];
   }, [entries, r.from, r.to]);
 
   const refresh = () => {
-    set({ snapshot: buildSnapshot(props.input, entries, categories, r.from, r.to) });
+    set({ snapshot: buildSnapshot(props.input, entries, categories, r.from, r.to, focus) });
     toast('Chiffres actualisés');
   };
 
@@ -172,6 +174,7 @@ export function SnapshotView({ s }: { s: ReviewSnapshot }) {
     { label: 'Jours actifs', value: `${s.activeDays}`, note: `sur ${s.days}` },
     { label: 'XP gagnés', value: String(s.xp) },
   ];
+  if (s.focusMinutes) tiles.push({ label: 'Concentration', value: formatDuration(s.focusMinutes) });
   if (s.moodAvg !== null) tiles.push({ label: 'Humeur moyenne', value: MOODS[Math.round(s.moodAvg) - 1], note: `${fmt(s.moodAvg)} / 5` });
   if (s.energyAvg !== null) tiles.push({ label: 'Énergie moyenne', value: ENERGIES[Math.round(s.energyAvg) - 1], note: `${fmt(s.energyAvg)} / 5` });
   if (s.milestones || s.goalsAchieved) tiles.push({ label: "Étapes d'objectifs", value: String(s.milestones), note: s.goalsAchieved ? `${s.goalsAchieved} objectif${s.goalsAchieved > 1 ? 's' : ''} atteint${s.goalsAchieved > 1 ? 's' : ''}` : undefined });

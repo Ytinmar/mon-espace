@@ -1,0 +1,43 @@
+.focus-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+@media (max-width: 1060px) { .focus-layout { grid-template-columns: minmax(0, 1fr); } }
+.focus-side { display: flex; flex-direction: column; gap: 16px; }
+.focus-main { padding: 22px; }
+.focus-ring { display: flex; justify-content: center; margin: 22px 0 14px; }
+.fr-inner { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.fr-phase { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.fr-time { font-family: var(--font-display); font-size: 60px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -1px; line-height: 1.05; }
+.fr-sub { font-size: 13px; color: var(--ink-3); }
+@media (max-width: 400px) { .focus-ring .ring { transform: scale(0.85); margin: -18px 0; } }
+
+.cycle-dots { display: flex; justify-content: center; gap: 8px; margin-bottom: 18px; }
+.cycle-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--surface-2); border: 1.5px solid var(--line); }
+.cycle-dots i.on { background: var(--accent); border-color: var(--accent); }
+.cycle-dots i.cur { border-color: var(--accent); }
+
+.focus-controls { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.focus-go { min-height: 56px; min-width: 190px; font-size: 18px; border-radius: 999px; justify-content: center; }
+.icon-btn.big { width: 52px; height: 52px; border-radius: 50%; }
+.is-break .focus-go { background: var(--secondary); color: #fff; }
+
+.link-btn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.block { display: block; }
+.focus-page .toggle-row > span { flex: 1; }
+.preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.fs-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; border: 2px solid var(--ink-3); }
+.fs-dot.ok { background: var(--accent); border-color: var(--accent); }
+
+/* Mini-minuteur flottant */
+.focus-pill {
+  position: fixed; right: calc(var(--safe-right) + 20px); bottom: calc(var(--safe-bottom) + 20px); z-index: 40;
+  display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px;
+  background: var(--ink); color: var(--bg); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+.focus-pill button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; }
+.fp-main { padding: 0 6px 0 12px; }
+.fp-time { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 16px; }
+.fp-label { font-size: 12px; opacity: 0.75; }
+.fp-btn { width: 40px; justify-content: center; border-radius: 50% !important; background: color-mix(in srgb, var(--bg) 16%, transparent) !important; }
+@media (max-width: 700px) {
+  .focus-pill { bottom: calc(var(--safe-bottom) + 84px); right: 12px; }
+  .fp-label { display: none; }
+}

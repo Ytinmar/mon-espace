@@ -107,6 +107,11 @@ export interface Settings {
   restDates: DayKey[]; // jours de repos : aucune habitude n'y est attendue
   lastExportAt?: number;
   dashboard: DashboardBlock[];
+  // Concentration
+  focusPresets: FocusPreset[];
+  focusPresetId: string;
+  focusOptions: FocusOptions;
+  focusTimer?: FocusTimer; // minuteur en cours (absent = à l'arrêt)
 }
 
 export type DashboardBlockId = 'progress' | 'journal' | 'overdue' | 'schedule' | 'habits' | 'flexible' | 'inbox' | 'goals' | 'level';
@@ -199,6 +204,7 @@ export interface ReviewSnapshot {
   moodAvg: number | null;
   energyAvg: number | null;
   journalDays: number;
+  focusMinutes?: number;
   computedAt: number;
 }
 
@@ -215,4 +221,56 @@ export interface Review {
   rating?: number; // 1 à 5
   createdAt: number;
   updatedAt: number;
+}
+
+// ---------- Concentration (Pomodoro) ----------
+
+export type FocusPhase = 'work' | 'short' | 'long';
+
+/** Durées en minutes ; `cycles` = nombre de séances avant la pause longue. */
+export interface FocusPreset {
+  id: ID;
+  name: string;
+  work: number;
+  short: number;
+  long: number;
+  cycles: number;
+}
+
+export interface FocusOptions {
+  autoStart: boolean; // enchaîner automatiquement la phase suivante
+  sound: boolean;
+  keepAwake: boolean; // garder l'écran allumé pendant le minuteur
+  notify: boolean; // notification si l'app est ouverte en arrière-plan
+}
+
+/**
+ * Minuteur basé sur l'heure de fin (et non un compte à rebours) :
+ * il reste juste si l'app passe en arrière-plan ou est rechargée.
+ */
+export interface FocusTimer {
+  phase: FocusPhase;
+  cycle: number; // séances de concentration terminées dans la série en cours
+  presetId: ID;
+  durationMs: number;
+  running: boolean;
+  endAt?: number; // si en cours
+  remainingMs: number; // si en pause
+  phaseStartedAt?: number; // premier démarrage de cette phase
+  runStartedAt?: number; // dernier démarrage / reprise
+  focusedMs: number; // temps écoulé avant la dernière reprise
+  taskId?: ID;
+}
+
+export interface FocusSession {
+  id: ID;
+  date: DayKey; // jour du début
+  start: number;
+  end: number;
+  plannedMin: number;
+  minutes: number; // temps réellement passé (pauses exclues)
+  completed: boolean; // false = arrêtée avant la fin
+  taskId?: ID;
+  taskTitle?: string;
+  categoryId?: ID;
 }

@@ -1,9 +1,9 @@
 import { ChevronLeft, ChevronRight, Lightbulb } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { saveJournal } from '../../data/actions';
-import { useJournalEntry } from '../../data/hooks';
+import { useFocusSessions, useJournalEntry } from '../../data/hooks';
 import type { DayKey, JournalEntry } from '../../data/types';
-import { addDays, diffDays, formatLong } from '../../domain/dates';
+import { addDays, diffDays, formatDuration, formatLong } from '../../domain/dates';
 import { ENERGIES, emptyEntry, linesOf, MOODS } from '../../domain/journal';
 import { activityByDay, completions, logsByHabit, summarize, type StatsInput } from '../../domain/stats';
 import { occurrencesOn } from '../../domain/tasks';
@@ -87,6 +87,7 @@ function EntryForm(props: { initial: JournalEntry; isToday: boolean }) {
 
 /** Ce qui s'est réellement passé ce jour-là, d'après ce qui a été coché. */
 function DaySummary(props: { date: DayKey; today: DayKey; input?: StatsInput }) {
+  const focus = useFocusSessions();
   const facts = useMemo(() => {
     if (!props.input) return null;
     const i = props.input;
@@ -98,9 +99,11 @@ function DaySummary(props: { date: DayKey; today: DayKey; input?: StatsInput }) 
     if (s.habitExpected || s.habitsDone) out.push(`${s.habitsDone} habitude${s.habitsDone > 1 ? 's' : ''} réussie${s.habitsDone > 1 ? 's' : ''}`);
     if (events) out.push(`${events} événement${events > 1 ? 's' : ''}`);
     if (s.milestones) out.push(`${s.milestones} étape${s.milestones > 1 ? 's' : ''} d'objectif`);
+    const focusMin = (focus ?? []).filter((f) => f.date === props.date).reduce((n, f) => n + f.minutes, 0);
+    if (focusMin) out.push(`${formatDuration(focusMin)} de concentration`);
     if (s.xp) out.push(`+${s.xp} XP`);
     return out;
-  }, [props.input, props.date]);
+  }, [props.input, props.date, focus]);
   if (!facts) return null;
   return (
     <div className="jsummary">

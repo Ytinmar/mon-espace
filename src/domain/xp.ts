@@ -15,6 +15,7 @@ export const XP = {
   goal: 100, // bonus non plafonné : atteindre un objectif est rare
   journal: 10, // une entrée de journal par jour
   review: 25, // un bilan hebdomadaire ou mensuel
+  focus: 10, // une séance de concentration menée à son terme
 };
 
 /** XP totale nécessaire pour atteindre le niveau `level` (niveau 1 = 0 XP). */

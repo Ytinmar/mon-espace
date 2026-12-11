@@ -1,4 +1,4 @@
-import type { Category, DayKey, JournalEntry, Review, ReviewKind, ReviewSnapshot } from '../data/types';
+import type { Category, DayKey, FocusSession, JournalEntry, Review, ReviewKind, ReviewSnapshot } from '../data/types';
 import { addDays, addMonths, formatLong, fromKey, startOfMonth, startOfWeek } from './dates';
 import { activityByDay, completions, habitStats, logsByHabit, summarize, timeByCategory, type StatsInput } from './stats';
 
@@ -60,7 +60,7 @@ function avg(values: number[]): number | null {
 }
 
 /** Chiffres réels de la période (jusqu'à aujourd'hui si elle n'est pas finie). */
-export function buildSnapshot(input: StatsInput, entries: JournalEntry[], categories: Category[], from: DayKey, to0: DayKey): ReviewSnapshot {
+export function buildSnapshot(input: StatsInput, entries: JournalEntry[], categories: Category[], from: DayKey, to0: DayKey, focus: FocusSession[] = []): ReviewSnapshot {
   const to = to0 > input.today ? input.today : to0;
   const comps = completions(input.tasks);
   const activity = activityByDay(comps, input.habits, input.logs);
@@ -88,6 +88,7 @@ export function buildSnapshot(input: StatsInput, entries: JournalEntry[], catego
     moodAvg: avg(inRange.filter((e) => e.mood).map((e) => e.mood!)),
     energyAvg: avg(inRange.filter((e) => e.energy).map((e) => e.energy!)),
     journalDays: inRange.filter((e) => !isEntryEmpty(e)).length,
+    focusMinutes: focus.filter((f) => f.date >= from && f.date <= to).reduce((n, f) => n + f.minutes, 0),
     computedAt: Date.now(),
   };
 }

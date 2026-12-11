@@ -1,4 +1,4 @@
-import type { Category, Settings } from './types';
+import type { Category, FocusPreset, Settings } from './types';
 
 export const PALETTES: { name: string; accent: string; secondary: string }[] = [
   { name: 'Bleu', accent: '#2f6fed', secondary: '#7c5cff' },
@@ -15,6 +15,12 @@ export const PALETTES: { name: string; accent: string; secondary: string }[] = [
 export const SWATCHES = [
   '#2f6fed', '#5856d6', '#9b4dca', '#d6336c', '#e8603c', '#f59f00',
   '#3f8f6b', '#20a39e', '#0b8bb3', '#46607a', '#8d6e63', '#868e96',
+];
+
+export const DEFAULT_FOCUS_PRESETS: FocusPreset[] = [
+  { id: 'classic', name: 'Classique', work: 25, short: 5, long: 15, cycles: 4 },
+  { id: 'short', name: 'Court', work: 15, short: 3, long: 10, cycles: 4 },
+  { id: 'deep', name: 'Long', work: 50, short: 10, long: 20, cycles: 2 },
 ];
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -37,6 +43,9 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: 'goals', visible: true },
     { id: 'level', visible: true },
   ],
+  focusPresets: DEFAULT_FOCUS_PRESETS,
+  focusPresetId: 'classic',
+  focusOptions: { autoStart: false, sound: true, keepAwake: true, notify: false },
 };
 
 export function defaultCategories(now: number): Category[] {

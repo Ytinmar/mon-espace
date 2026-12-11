@@ -128,7 +128,7 @@ p { margin: 0; }
   }
   .nav-brand, .nav-spacer { display: none; }
   .nav-item { width: auto; flex: 1; min-height: 50px; padding: 4px 2px; }
-  .nav-item.nav-settings { display: none; } /* Réglages : bouton ⚙ en haut de l'accueil */
+  .nav-item.not-phone { display: none; } /* rangés dans l'onglet « Plus » */
   .main { padding: calc(var(--safe-top) + 16px) calc(var(--safe-right) + 16px) 32px calc(var(--safe-left) + 16px); }
 }
 
@@ -309,3 +309,13 @@ p { margin: 0; }
 /* Éléments visibles uniquement sur iPhone */
 .phone-only { display: none !important; }
 @media (max-width: 700px) { .phone-only { display: inline-flex !important; } }
+
+.phone-only-flex { display: none !important; }
+@media (max-width: 700px) { .phone-only-flex { display: flex !important; } }
+button.nav-item { font-family: inherit; cursor: pointer; }
+.more-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding-bottom: 8px; }
+.more-item {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 96px;
+  border: 0; border-radius: 16px; background: var(--surface-2); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer;
+}
+.more-item.active { background: var(--accent-soft); color: var(--accent); }

@@ -10,7 +10,7 @@ Elle s'installe sur l'écran d'accueil de l'iPad et de l'iPhone et fonctionne **
 - Pour passer des données d'un appareil à l'autre, fais **Réglages → Sauvegarder** sur le premier, puis **Réglages → Restaurer** sur le second (le fichier passe par AirDrop, Fichiers ou iCloud Drive).
 - ⚠️ **Supprimer l'icône de l'écran d'accueil efface les données.** Fais une sauvegarde régulièrement (l'application te le rappelle chaque semaine).
 
-## Ce que contient la version 0.4
+## Ce que contient la version 0.5
 
 | Module | Contenu |
 |---|---|
@@ -20,14 +20,17 @@ Elle s'installe sur l'écran d'accueil de l'iPad et de l'iPhone et fonctionne **
 | Objectifs | Trois façons de mesurer : par étapes (étapes + tâches liées), chiffré (ex. 4 / 12 livres) ou manuel (%). Date limite facultative avec indicateur de rythme (en avance, dans les temps, en retard), tâches et habitudes liées, graphique d'évolution, historique, objectifs atteints / mis de côté. |
 | Statistiques | Périodes 7 jours / 30 jours / 3 mois / 12 mois avec comparaison à la période précédente (seulement si l'app était déjà utilisée). Tâches terminées, réussite des habitudes, jours actifs, XP, étapes d'objectifs. Graphique d'activité (avec tableau des chiffres), réussite par habitude, tâches prévues réalisées, tâches souvent reportées, temps par catégorie, jours de la semaine, moments de la journée, calendrier d'activité sur l'année, constats automatiques. Tout est calculé à partir de ce que tu as réellement coché. |
 | Journal et bilans | Une entrée par jour : humeur, énergie, bilan, réussites, difficultés, intentions pour le lendemain (affichées le lendemain sur l'accueil, transformables en tâches), notes libres. « Ta journée en bref » d'après ce qui a été coché. Enregistrement automatique, calendrier des jours écrits, recherche, export Markdown. Bilans hebdomadaires et mensuels pré-remplis avec les chiffres réels de la période (figés au moment du bilan, actualisables), les réussites et difficultés notées dans le journal, et le rappel des priorités du bilan précédent. |
+| Concentration (Pomodoro) | Minuteur concentration / pause courte / pause longue, préréglages Classique 25/5/15, Court, Long et préréglages personnalisés. Tâche liée (cochable depuis le minuteur), enchaînement automatique facultatif, son de fin, écran gardé allumé, notification si l'app est ouverte en arrière-plan. Mini-minuteur visible sur les autres pages. Le minuteur reste exact même si l'app est fermée : la séance est comptée à l'heure prévue. Historique, 7 derniers jours, temps de concentration dans les statistiques, le journal et les bilans. +10 XP par séance terminée. |
 | Gamification | XP et niveaux ; on ne perd jamais d'XP ; plafond quotidien (les objectifs atteints donnent +100 XP hors plafond). |
 | Réglages | Thème clair / sombre / automatique, palettes et couleurs personnalisées, catégories, organisation du tableau de bord, horaires de la journée, sauvegarde et restauration. |
 
 Règles d'équité des habitudes : un jour non prévu ou un jour de repos n'est jamais un échec ; « 3 fois par semaine » est évalué à la semaine ; la journée et la semaine en cours ne sont jamais comptées comme ratées.
 
-**Pas encore développé** (prochaines étapes) : projets et notes, mode concentration / Pomodoro, badges et défis.
+**Pas encore développé** (prochaines étapes) : projets et notes, badges et défis.
 
-**Impossible dans une application web sur iPad** (limites d'Apple) : notifications de rappel programmées, widgets de l'écran d'accueil, accès au Calendrier et aux Rappels Apple.
+Sur iPhone, la barre du bas affiche Accueil, Planning, Habitudes, Focus et **Plus** (Objectifs, Journal, Statistiques, Réglages).
+
+**Impossible dans une application web sur iPad** (limites d'Apple) : notifications de rappel programmées, son à la fin du minuteur quand l'app est fermée, widgets de l'écran d'accueil, accès au Calendrier et aux Rappels Apple.
 
 ## Mise en ligne (une seule fois)
 
