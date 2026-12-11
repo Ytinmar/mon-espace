@@ -1,0 +1,344 @@
+import { AlertCircle, CalendarDays, CloudDownload, Coffee, Inbox, Plus, Sparkles, Star } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { postponeTask, toggleRestDay, updateSettings } from '../../data/actions';
+import { exportBackup } from '../../data/backup';
+import { useHabits, useNowMinutes, useSettings, useTasks, useToday, useTotalXp, useXpOn } from '../../data/hooks';
+import type { DashboardBlockId } from '../../data/types';
+import { formatLong, toMinutes } from '../../domain/dates';
+import { isDone, isRelevantToday, isWeekly, weekCount } from '../../domain/habits';
+import { inboxTasks, occurrencesOn, overdueTasks } from '../../domain/tasks';
+import { DAILY_XP_CAP, levelFromXp, levelTitle } from '../../domain/xp';
+import { Bar, Ring, useToast } from '../../ui/components';
+import { HabitControl } from '../habits/HabitControls';
+import { useLogsByHabit } from '../habits/HabitsPage';
+import { TaskRow } from '../planning/TaskRow';
+import { useTaskSheets } from '../planning/TaskSheets';
+import './today.css';
+
+function greeting(min: number): string {
+  if (min < 5 * 60) return 'Bonne nuit';
+  if (min < 12 * 60) return 'Bonjour';
+  if (min < 18 * 60) return 'Bon après-midi';
+  return 'Bonsoir';
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+
+export function TodayPage(props: { onNavigate: (route: string) => void }) {
+  const today = useToday();
+  const now = useNowMinutes();
+  const settings = useSettings();
+  const tasks = useTasks();
+  const habits = useHabits();
+  const logs = useLogsByHabit();
+  const totalXp = useTotalXp();
+  const xpToday = useXpOn(today);
+  const sheets = useTaskSheets();
+  const toast = useToast();
+  const [nameDraft, setNameDraft] = useState('');
+  const rest = useMemo(() => new Set(settings.restDates), [settings.restDates]);
+
+  if (!tasks || !habits || !logs) return null;
+
+  const occs = occurrencesOn(tasks, today);
+  const timed = occs.filter((o) => o.task.start);
+  const flexible = occs.filter((o) => !o.task.start && o.task.kind === 'task');
+  const todoTasks = occs.filter((o) => o.task.kind === 'task' && !o.abandoned);
+  const overdue = overdueTasks(tasks, today);
+  const inbox = inboxTasks(tasks);
+  const relevantHabits = habits.filter((h) => isRelevantToday(h, logs.get(h.id) ?? new Map(), today, rest));
+  const dailyHabits = relevantHabits.filter((h) => !isWeekly(h));
+  const habitsDone = dailyHabits.filter((h) => isDone(h, logs.get(h.id)?.get(today))).length;
+  const tasksDone = todoTasks.filter((o) => o.done).length;
+  const total = todoTasks.length + dailyHabits.length;
+  const doneCount = tasksDone + habitsDone;
+  const level = levelFromXp(totalXp);
+  const isRest = rest.has(today);
+  const firstRun = tasks.length === 0 && habits.length === 0;
+  const remainingTimed = timed.filter((o) => toMinutes(o.task.start!) + o.task.duration > now);
+
+  const summaryParts: string[] = [];
+  const evCount = occs.filter((o) => o.task.kind === 'event').length;
+  if (evCount) summaryParts.push(plural(evCount, 'événement', 'événements'));
+  if (todoTasks.length) summaryParts.push(plural(todoTasks.length, 'tâche', 'tâches'));
+  if (dailyHabits.length) summaryParts.push(plural(dailyHabits.length, 'habitude', 'habitudes'));
+  const summary = summaryParts.length
+    ? `Au programme : ${summaryParts.join(', ').replace(/, ([^,]*)$/, ' et $1')}.`
+    : isRest
+      ? 'Jour de repos. Profite !'
+      : 'Rien de prévu pour le moment.';
+
+  const exportDue = !firstRun && (!settings.lastExportAt || Date.now() - settings.lastExportAt > 7 * 86_400_000);
+
+  const blocks: Record<DashboardBlockId, ReactNode> = {
+    progress:
+      total > 0 ? (
+        <div className="card progress-card">
+          <Ring value={total ? doneCount / total : 0} size={104} stroke={10}>
+            <b style={{ fontSize: 24 }}>{Math.round((doneCount / total) * 100)}%</b>
+          </Ring>
+          <div className="grow">
+            <h2 style={{ fontSize: 17 }}>Progression du jour</h2>
+            <p className="muted" style={{ marginTop: 4 }}>
+              {doneCount === total ? 'Tout est fait. Bravo !' : `${doneCount} sur ${total} terminés`}
+            </p>
+            <div className="progress-split">
+              {todoTasks.length > 0 && <span>Tâches {tasksDone}/{todoTasks.length}</span>}
+              {dailyHabits.length > 0 && <span>Habitudes {habitsDone}/{dailyHabits.length}</span>}
+            </div>
+          </div>
+        </div>
+      ) : null,
+
+    overdue:
+      overdue.length > 0 ? (
+        <div className="card">
+          <div className="card-head">
+            <h2 className="row" style={{ gap: 6 }}>
+              <AlertCircle size={18} style={{ color: 'var(--danger)' }} /> En retard
+            </h2>
+            <button
+              className="btn small"
+              onClick={async () => {
+                for (const t of overdue) await postponeTask(t, today);
+                toast(`${plural(overdue.length, 'tâche reportée', 'tâches reportées')} à aujourd'hui`);
+              }}
+            >
+              Tout mettre à aujourd'hui
+            </button>
+          </div>
+          <div className="list">
+            {overdue.slice(0, 6).map((t) => (
+              <TaskRow key={t.id} occ={{ task: t, day: t.date!, done: false, abandoned: false }} showDate />
+            ))}
+          </div>
+          {overdue.length > 6 && <p className="small muted">et {overdue.length - 6} autres…</p>}
+        </div>
+      ) : null,
+
+    schedule:
+      timed.length > 0 ? (
+        <div className="card">
+          <div className="card-head">
+            <h2>Planning du jour</h2>
+            <button className="btn ghost small" onClick={() => props.onNavigate('planning')}>Voir</button>
+          </div>
+          <div className="list">
+            {(remainingTimed.length ? remainingTimed : timed).map((o) => {
+              const s = toMinutes(o.task.start!);
+              const live = s <= now && now < s + o.task.duration;
+              return (
+                <div key={o.task.id} className={live ? 'live' : ''}>
+                  {live && <span className="live-tag">En ce moment</span>}
+                  <TaskRow occ={o} />
+                </div>
+              );
+            })}
+          </div>
+          {remainingTimed.length < timed.length && remainingTimed.length > 0 && (
+            <p className="small faint">{plural(timed.length - remainingTimed.length, 'élément passé', 'éléments passés')} masqué{timed.length - remainingTimed.length > 1 ? 's' : ''}</p>
+          )}
+          {remainingTimed.length === 0 && <p className="small faint">Tout est passé pour aujourd'hui.</p>}
+        </div>
+      ) : null,
+
+    habits:
+      relevantHabits.length > 0 || isRest ? (
+        <div className="card">
+          <div className="card-head">
+            <h2>Habitudes</h2>
+            <button
+              className={`btn small ${isRest ? 'primary' : ''}`}
+              onClick={() => {
+                toggleRestDay(today);
+                toast(isRest ? 'Jour de repos annulé' : "Jour de repos : aucune habitude n'est attendue aujourd'hui");
+              }}
+              title="Un jour de repos ne casse aucune série"
+            >
+              <Coffee size={15} /> {isRest ? 'Jour de repos' : 'Repos'}
+            </button>
+          </div>
+          {isRest && relevantHabits.length === 0 ? (
+            <p className="muted small">Aucune habitude attendue aujourd'hui. Tes séries sont préservées.</p>
+          ) : (
+            <div className="list">
+              {[...relevantHabits]
+                .sort((a, b) => Number(isDone(a, logs.get(a.id)?.get(today))) - Number(isDone(b, logs.get(b.id)?.get(today))))
+                .map((h) => {
+                  const v = logs.get(h.id)?.get(today) ?? 0;
+                  const done = isDone(h, v);
+                  return (
+                    <div key={h.id} className={`list-item ${done ? 'done' : ''}`}>
+                      <span className="habit-swatch" style={{ background: h.color, width: 8, height: 28 }} />
+                      <div className="body" onClick={() => props.onNavigate('habits')}>
+                        <div className="title">{h.name}</div>
+                        {isWeekly(h) && (
+                          <div className="meta">
+                            {weekCount(h, logs.get(h.id) ?? new Map(), today)}/{h.schedule.times} cette semaine · jour libre
+                          </div>
+                        )}
+                      </div>
+                      <HabitControl habit={h} day={today} value={v} />
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+      ) : null,
+
+    flexible: (
+      <div className="card">
+        <div className="card-head">
+          <h2>À faire aujourd'hui</h2>
+          <span className="count">
+            {flexible.filter((o) => o.done).length}/{flexible.length}
+          </span>
+        </div>
+        {flexible.length ? (
+          <div className="list">
+            {[...flexible]
+              .sort((a, b) => Number(a.done || a.abandoned) - Number(b.done || b.abandoned) || b.task.priority - a.task.priority)
+              .map((o) => (
+                <TaskRow key={o.task.id} occ={o} allowPlace />
+              ))}
+          </div>
+        ) : (
+          <p className="muted small" style={{ padding: '4px 0 8px' }}>Aucune tâche flexible pour aujourd'hui.</p>
+        )}
+        <button className="btn ghost" style={{ marginTop: 4 }} onClick={() => sheets.create({ date: today })}>
+          <Plus size={17} /> Ajouter une tâche
+        </button>
+      </div>
+    ),
+
+    inbox:
+      inbox.length > 0 ? (
+        <div className="card">
+          <div className="card-head">
+            <h2 className="row" style={{ gap: 6 }}>
+              <Inbox size={18} /> À planifier
+            </h2>
+            <span className="count">{inbox.length}</span>
+          </div>
+          <div className="list">
+            {inbox.slice(0, 4).map((t) => (
+              <div key={t.id} className="list-item">
+                <div className="body" onClick={() => sheets.edit(t)}>
+                  <div className="title">{t.title}</div>
+                  {t.priority > 0 && <div className={`meta prio-${t.priority}`}>{'!'.repeat(t.priority)} priorité</div>}
+                </div>
+                <button className="btn small" onClick={() => sheets.place(t, today)}>Placer</button>
+              </div>
+            ))}
+          </div>
+          {inbox.length > 4 && (
+            <button className="btn ghost small" onClick={() => props.onNavigate('planning')}>Voir les {inbox.length}</button>
+          )}
+        </div>
+      ) : null,
+
+    level: (
+      <div className="card level-card">
+        <div className="level-badge">
+          <Star size={18} />
+          <b>{level.level}</b>
+        </div>
+        <div className="grow">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <h2 style={{ fontSize: 16 }}>Niveau {level.level} · {levelTitle(level.level)}</h2>
+            <span className="small muted">+{xpToday} XP aujourd'hui</span>
+          </div>
+          <div style={{ margin: '8px 0 4px' }}>
+            <Bar value={level.progress} color="var(--secondary)" />
+          </div>
+          <p className="small faint">
+            {level.current} / {level.needed} XP vers le niveau {level.level + 1}
+            {xpToday >= DAILY_XP_CAP ? ' · plafond du jour atteint' : ''}
+          </p>
+        </div>
+      </div>
+    ),
+  };
+
+  const visible = settings.dashboard.filter((b) => b.visible && blocks[b.id]);
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">{formatLong(today)}</div>
+          <h1>
+            {greeting(now)}
+            {settings.name ? `, ${settings.name}` : ''}
+          </h1>
+          <p className="sub">{summary}</p>
+        </div>
+        <div className="fab-row">
+          <button className="btn" onClick={() => props.onNavigate('planning')}>
+            <CalendarDays size={18} /> Planning
+          </button>
+          <button className="btn primary" onClick={() => sheets.create({ date: today })}>
+            <Plus size={18} /> Tâche
+          </button>
+        </div>
+      </div>
+
+      {exportDue && (
+        <div className="banner warn">
+          <CloudDownload size={20} />
+          <span className="grow">
+            Tes données ne sont enregistrées que sur cet appareil.{' '}
+            {settings.lastExportAt ? 'Ta dernière sauvegarde date de plus de 7 jours.' : "Tu n'as encore fait aucune sauvegarde."}
+          </span>
+          <button
+            className="btn small primary"
+            onClick={async () => {
+              const r = await exportBackup();
+              if (r !== 'cancelled') toast('Sauvegarde créée');
+            }}
+          >
+            Sauvegarder
+          </button>
+        </div>
+      )}
+
+      {firstRun && (
+        <div className="card welcome">
+          <Sparkles size={26} style={{ color: 'var(--accent)' }} />
+          <h2>Bienvenue dans ton espace</h2>
+          <p className="muted">Commence par ajouter une tâche ou une habitude. Le tableau de bord n'affichera que ce qui compte pour ta journée.</p>
+          {!settings.name && (
+            <form
+              className="row wrap"
+              style={{ justifyContent: 'center', marginTop: 12 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (nameDraft.trim()) updateSettings({ name: nameDraft.trim() });
+              }}
+            >
+              <input className="input" style={{ maxWidth: 240 }} placeholder="Ton prénom (facultatif)" value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} />
+              <button className="btn" type="submit" disabled={!nameDraft.trim()}>OK</button>
+            </form>
+          )}
+          <div className="row wrap" style={{ justifyContent: 'center', marginTop: 12 }}>
+            <button className="btn primary" onClick={() => sheets.create({ date: today })}>
+              <Plus size={18} /> Première tâche
+            </button>
+            <button className="btn" onClick={() => props.onNavigate('habits')}>
+              Créer une habitude
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="dash" hidden={firstRun}>
+        {visible.map((b) => (
+          <div key={b.id} className="dash-item">
+            {blocks[b.id]}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,220 @@
+// Toutes les écritures passent par ce fichier : l'interface n'accède jamais directement à la base.
+import { db } from './db';
+import { DEFAULT_SETTINGS, defaultCategories } from './defaults';
+import type { Category, DayKey, Habit, Settings, Task } from './types';
+import { startOfWeek, todayKey } from '../domain/dates';
+import { XP, capped } from '../domain/xp';
+import { isDone, isWeekly, logMap, weekCount } from '../domain/habits';
+
+export const uid = () =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+/** Initialise la base au premier lancement (sans rien écraser ensuite). */
+export async function ensureSetup(): Promise<void> {
+  await db.transaction('rw', db.settings, db.categories, async () => {
+    const s = await db.settings.get('main');
+    if (!s) {
+      await db.settings.put({ ...DEFAULT_SETTINGS });
+      if ((await db.categories.count()) === 0) await db.categories.bulkPut(defaultCategories(Date.now()));
+    } else {
+      // complète les réglages ajoutés par une version plus récente
+      const merged: Settings = { ...DEFAULT_SETTINGS, ...s };
+      const ids = new Set(merged.dashboard.map((b) => b.id));
+      for (const b of DEFAULT_SETTINGS.dashboard) if (!ids.has(b.id)) merged.dashboard.push({ ...b });
+      await db.settings.put(merged);
+    }
+  });
+}
+
+export async function updateSettings(patch: Partial<Settings>): Promise<void> {
+  await db.settings.update('main', patch);
+}
+
+// ---------- XP ----------
+
+async function grantXp(key: string, date: DayKey, base: number, label: string): Promise<void> {
+  if (await db.xp.get(key)) return;
+  const today = await db.xp.where('date').equals(date).toArray();
+  const already = today.reduce((s, e) => s + e.amount, 0);
+  await db.xp.put({ key, date, amount: capped(base, already), label, createdAt: Date.now() });
+}
+
+async function revokeXp(key: string): Promise<void> {
+  await db.xp.delete(key);
+}
+
+// ---------- Catégories ----------
+
+export async function saveCategory(c: Partial<Category> & { name: string; color: string }): Promise<void> {
+  const now = Date.now();
+  if (c.id) {
+    await db.categories.update(c.id, { name: c.name, color: c.color, updatedAt: now });
+  } else {
+    const order = (await db.categories.count()) + 1;
+    await db.categories.put({ id: uid(), name: c.name, color: c.color, order, createdAt: now, updatedAt: now });
+  }
+}
+
+export async function deleteCategory(id: string): Promise<void> {
+  await db.transaction('rw', db.categories, db.tasks, db.habits, async () => {
+    await db.categories.delete(id);
+    await db.tasks.where('categoryId').equals(id).modify({ categoryId: undefined });
+    await db.habits.filter((h) => h.categoryId === id).modify({ categoryId: undefined });
+  });
+}
+
+// ---------- Tâches et événements ----------
+
+export function newTask(p: Partial<Task> = {}): Task {
+  const now = Date.now();
+  return {
+    id: uid(),
+    kind: 'task',
+    title: '',
+    duration: 30,
+    priority: 0,
+    subtasks: [],
+    status: 'todo',
+    doneDates: [],
+    skipDates: [],
+    postponedCount: 0,
+    createdAt: now,
+    updatedAt: now,
+    ...p,
+  };
+}
+
+export async function saveTask(t: Task): Promise<void> {
+  await db.tasks.put({ ...t, title: t.title.trim(), updatedAt: Date.now() });
+}
+
+export async function deleteTask(id: string): Promise<void> {
+  await db.transaction('rw', db.tasks, db.xp, async () => {
+    await db.tasks.delete(id);
+    await db.xp.filter((e) => e.key.startsWith(`task:${id}:`)).delete();
+  });
+}
+
+/** Coche / décoche une occurrence. */
+export async function toggleTaskDone(task: Task, day: DayKey): Promise<void> {
+  const key = `task:${task.id}:${task.repeat ? day : 'once'}`;
+  await db.transaction('rw', db.tasks, db.xp, async () => {
+    const t = await db.tasks.get(task.id);
+    if (!t) return;
+    const now = Date.now();
+    let nowDone: boolean;
+    if (t.repeat) {
+      nowDone = !t.doneDates.includes(day);
+      t.doneDates = nowDone ? [...t.doneDates, day] : t.doneDates.filter((d) => d !== day);
+      t.skipDates = t.skipDates.filter((d) => d !== day);
+    } else {
+      nowDone = t.status !== 'done';
+      t.status = nowDone ? 'done' : 'todo';
+      t.doneAt = nowDone ? now : undefined;
+    }
+    t.updatedAt = now;
+    await db.tasks.put(t);
+    if (nowDone) await grantXp(key, todayKey(), XP.task(t.priority), t.title);
+    else await revokeXp(key);
+  });
+}
+
+export async function setTaskAbandoned(task: Task, day: DayKey, abandoned: boolean): Promise<void> {
+  const t = await db.tasks.get(task.id);
+  if (!t) return;
+  if (t.repeat) {
+    t.skipDates = abandoned ? [...new Set([...t.skipDates, day])] : t.skipDates.filter((d) => d !== day);
+    t.doneDates = t.doneDates.filter((d) => d !== day);
+  } else {
+    t.status = abandoned ? 'abandoned' : 'todo';
+  }
+  t.updatedAt = Date.now();
+  await db.tasks.put(t);
+  await revokeXp(`task:${t.id}:${t.repeat ? day : 'once'}`);
+}
+
+/** Reporte une tâche non récurrente (compté dans les statistiques « reportées »). */
+export async function postponeTask(task: Task, to: DayKey | undefined, start?: string): Promise<void> {
+  const t = await db.tasks.get(task.id);
+  if (!t || t.repeat) return;
+  const moved = t.date !== undefined && to !== t.date;
+  await db.tasks.put({
+    ...t,
+    date: to,
+    start,
+    postponedCount: t.postponedCount + (moved && (to === undefined || (t.date !== undefined && to > t.date)) ? 1 : 0),
+    updatedAt: Date.now(),
+  });
+}
+
+export async function toggleSubtask(task: Task, subId: string): Promise<void> {
+  const t = await db.tasks.get(task.id);
+  if (!t) return;
+  t.subtasks = t.subtasks.map((s) => (s.id === subId ? { ...s, done: !s.done } : s));
+  t.updatedAt = Date.now();
+  await db.tasks.put(t);
+}
+
+// ---------- Habitudes ----------
+
+export function newHabit(p: Partial<Habit> = {}): Habit {
+  const now = Date.now();
+  return {
+    id: uid(),
+    name: '',
+    color: '#3f8f6b',
+    type: 'check',
+    target: 1,
+    schedule: { kind: 'daily' },
+    startDate: todayKey(),
+    archived: false,
+    order: now,
+    createdAt: now,
+    updatedAt: now,
+    ...p,
+  };
+}
+
+export async function saveHabit(h: Habit): Promise<void> {
+  await db.habits.put({ ...h, name: h.name.trim(), updatedAt: Date.now() });
+}
+
+export async function deleteHabit(id: string): Promise<void> {
+  await db.transaction('rw', db.habits, db.habitLogs, db.xp, async () => {
+    await db.habits.delete(id);
+    await db.habitLogs.where('habitId').equals(id).delete();
+    await db.xp.filter((e) => e.key.startsWith(`habit:${id}:`) || e.key.startsWith(`habitweek:${id}:`)).delete();
+  });
+}
+
+/** Fixe la valeur d'une habitude pour un jour, et met à jour l'XP associée. */
+export async function setHabitValue(h: Habit, day: DayKey, value: number): Promise<void> {
+  const v = Math.max(0, Math.round(value * 100) / 100);
+  await db.transaction('rw', db.habitLogs, db.xp, async () => {
+    const id = `${h.id}:${day}`;
+    if (v === 0) await db.habitLogs.delete(id);
+    else await db.habitLogs.put({ id, habitId: h.id, date: day, value: v, updatedAt: Date.now() });
+
+    const key = `habit:${h.id}:${day}`;
+    if (isDone(h, v)) await grantXp(key, todayKey(), XP.habit, h.name);
+    else await revokeXp(key);
+
+    if (isWeekly(h)) {
+      const logs = logMap(await db.habitLogs.where('habitId').equals(h.id).toArray());
+      const wkey = `habitweek:${h.id}:${startOfWeek(day)}`;
+      if (weekCount(h, logs, day) >= h.schedule.times) await grantXp(wkey, todayKey(), XP.weeklyGoal, `${h.name} — objectif de la semaine`);
+      else await revokeXp(wkey);
+    }
+  });
+}
+
+export async function toggleRestDay(day: DayKey): Promise<void> {
+  const s = await db.settings.get('main');
+  if (!s) return;
+  const set = new Set(s.restDates);
+  if (set.has(day)) set.delete(day);
+  else set.add(day);
+  await db.settings.update('main', { restDates: [...set].sort() });
+}
