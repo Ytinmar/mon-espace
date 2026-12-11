@@ -128,33 +128,36 @@ export function completionRate(
   days: number,
   restDates: Set<DayKey>,
 ): Rate {
-  const from0 = addDays(today, -(days - 1));
+  return rangeRate(h, logs, addDays(today, -(days - 1)), today, today, restDates);
+}
+
+/**
+ * Taux de réussite entre `from` et `to` inclus (to ≤ today), avec les mêmes règles d'équité :
+ * - habitudes datées : jours prévus uniquement ; aujourd'hui ne compte que s'il est réussi ;
+ * - habitudes hebdomadaires : semaines entièrement comprises dans la période, plus la semaine
+ *   en cours si la période la contient (on n'y compte que ce qui est déjà fait).
+ */
+export function rangeRate(h: Habit, logs: LogMap, from0: DayKey, to: DayKey, today: DayKey, restDates: Set<DayKey>): Rate {
   const from = from0 < h.startDate ? h.startDate : from0;
-  if (from > today) return { done: 0, expected: 0, rate: null };
+  if (from > to) return { done: 0, expected: 0, rate: null };
   let done = 0;
   let expected = 0;
   if (isWeekly(h)) {
     const target = h.schedule.times;
-    // seules les semaines entièrement dans la période (et après le début de l'habitude) comptent,
-    // plus la semaine en cours
-    const firstWeek = startOfWeek(from) === from ? from : addDays(startOfWeek(from), 7);
     const current = startOfWeek(today);
-    const weeks: DayKey[] = [];
-    for (let w = firstWeek; w < current; w = addDays(w, 7)) weeks.push(w);
-    weeks.push(current);
-    for (const w of weeks) {
-      const n = Math.min(target, weekCount(h, logs, w));
-      if (w === startOfWeek(today)) {
-        // semaine en cours : on ne compte que ce qui est déjà fait
-        done += n;
-        expected += n;
-      } else if (!isRestWeek(w, restDates)) {
-        done += n;
-        expected += target;
-      }
+    const firstWeek = startOfWeek(from) === from ? from : addDays(startOfWeek(from), 7);
+    for (let w = firstWeek; w < current && addDays(w, 6) <= to; w = addDays(w, 7)) {
+      if (isRestWeek(w, restDates)) continue;
+      done += Math.min(target, weekCount(h, logs, w));
+      expected += target;
+    }
+    if (to >= current) {
+      const n = Math.min(target, weekCount(h, logs, current));
+      done += n;
+      expected += n;
     }
   } else {
-    for (const day of range(from, today)) {
+    for (const day of range(from, to)) {
       if (!isScheduled(h, day, restDates)) continue;
       const ok = isDone(h, logs.get(day));
       if (day === today && !ok) continue;

@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { db } from './db';
 import { DEFAULT_SETTINGS } from './defaults';
-import type { Category, Goal, GoalSnapshot, Habit, HabitLog, Settings, Task } from './types';
+import type { Category, Goal, GoalSnapshot, Habit, HabitLog, Settings, Task, XpEvent } from './types';
 import { todayKey } from '../domain/dates';
 
 // Hooks « vivants » : l'écran se met à jour automatiquement à chaque modification de la base.
@@ -33,6 +33,10 @@ export function useHabits(includeArchived = false): Habit[] | undefined {
 
 export function useHabitLogs(): HabitLog[] | undefined {
   return useLiveQuery(() => db.habitLogs.toArray(), []);
+}
+
+export function useXpEvents(): XpEvent[] | undefined {
+  return useLiveQuery(() => db.xp.toArray(), []);
 }
 
 export function useTotalXp(): number {

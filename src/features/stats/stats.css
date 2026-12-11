@@ -1,0 +1,61 @@
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.card.kpi { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; }
+.kpi-label { font-size: 13px; color: var(--ink-2); font-weight: 500; }
+.kpi-value { font-family: var(--font-display); font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; font-weight: 700; }
+.kpi-value small { font-size: 16px; color: var(--ink-3); font-weight: 500; }
+.kpi-delta { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-2); min-height: 18px; flex-wrap: wrap; }
+.kpi-delta.up svg { color: var(--success); }
+.kpi-delta.down svg { color: var(--ink-3); }
+
+.stats-page > .card { margin-bottom: 16px; }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; margin-bottom: 16px; align-items: start; }
+
+.tips { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.tips li { display: flex; gap: 10px; align-items: flex-start; line-height: 1.4; }
+.tips li svg { flex: none; margin-top: 2px; color: var(--ink-3); }
+.tips li.tip-good svg { color: var(--success); }
+.tips li.tip-tip svg { color: var(--accent); }
+
+.schart { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.schart svg { display: block; overflow: visible; }
+.sc-hover { fill: var(--surface-2); }
+.sc-base { stroke: var(--ink-3); stroke-width: 1; opacity: 0.5; }
+.pc-axis.sc-on { fill: var(--ink); font-weight: 600; }
+.sc-tip { flex-direction: column; gap: 2px; align-items: flex-start; top: -8px; }
+.sc-key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.sc-legend { display: flex; gap: 14px; font-size: 13px; color: var(--ink-2); }
+.sc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+.sc-table { margin-top: 10px; font-size: 13px; }
+.sc-table summary { cursor: pointer; color: var(--accent); font-weight: 500; min-height: 32px; display: flex; align-items: center; }
+.sc-table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.sc-table th, .sc-table td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+.sc-table th { color: var(--ink-2); font-weight: 600; }
+.sc-table td:not(:first-child), .sc-table th:not(:first-child) { text-align: right; }
+
+.hstats { display: flex; flex-direction: column; gap: 14px; }
+.hstat { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hstat .meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--ink-2); }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+.cal-scroll { overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+.cal { display: flex; gap: 3px; width: max-content; }
+.cal-week, .cal-days { display: flex; flex-direction: column; gap: 3px; }
+.cal-days span, .cal-month { height: 14px; font-size: 10px; color: var(--ink-3); line-height: 14px; }
+.cal-days { padding-top: 17px; margin-right: 4px; }
+.cal-days span { height: 14px; }
+.cal-month { white-space: nowrap; width: 14px; overflow: visible; }
+.cal-cell { width: 14px; height: 14px; border-radius: 4px; border: 0; padding: 0; display: inline-block; background: var(--surface-2); }
+.cal-cell.out { background: transparent; }
+.cal-cell.l1 { background: color-mix(in srgb, var(--accent) 28%, var(--surface-2)); }
+.cal-cell.l2 { background: color-mix(in srgb, var(--accent) 52%, var(--surface-2)); }
+.cal-cell.l3 { background: color-mix(in srgb, var(--accent) 76%, var(--surface-2)); }
+.cal-cell.l4 { background: var(--accent); }
+.cal-cell.sel { outline: 2px solid var(--ink); outline-offset: 1px; }
+.cal-legend { display: inline-flex; align-items: center; gap: 3px; }
+.cal-legend .cal-cell { width: 11px; height: 11px; border-radius: 3px; }
+@media (max-width: 700px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .card.kpi { padding: 12px 14px; }
+  .kpi-value { font-size: 26px; }
+}
