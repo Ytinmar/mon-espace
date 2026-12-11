@@ -111,6 +111,8 @@ export interface Settings {
   // Concentration
   focusPresets: FocusPreset[];
   focusPresetId: string;
+  focusMode: FocusMode; // minuteur Pomodoro ou chronomètre
+  focusPlant: string; // espèce de plante choisie pour les prochaines séances
   focusOptions: FocusOptions;
   focusTimer?: FocusTimer; // minuteur en cours (absent = à l'arrêt)
 }
@@ -227,6 +229,8 @@ export interface Review {
 // ---------- Concentration (Pomodoro) ----------
 
 export type FocusPhase = 'work' | 'short' | 'long';
+export type FocusMode = 'pomodoro' | 'chrono';
+export type AmbientSound = 'none' | 'rain' | 'waves' | 'brown';
 
 /** Durées en minutes ; `cycles` = nombre de séances avant la pause longue. */
 export interface FocusPreset {
@@ -243,6 +247,10 @@ export interface FocusOptions {
   sound: boolean;
   keepAwake: boolean; // garder l'écran allumé pendant le minuteur
   notify: boolean; // notification si l'app est ouverte en arrière-plan
+  strict: boolean; // quitter l'app pendant une séance fait faner la plante
+  plant: boolean; // afficher la plante qui pousse pendant la séance
+  ambient: AmbientSound; // ambiance sonore pendant la concentration
+  ambientVolume: number; // 0..1
 }
 
 /**
@@ -250,6 +258,8 @@ export interface FocusOptions {
  * il reste juste si l'app passe en arrière-plan ou est rechargée.
  */
 export interface FocusTimer {
+  mode?: FocusMode; // absent = pomodoro (minuteurs créés avant le chronomètre)
+  plant?: string; // espèce qui pousse pendant cette séance
   phase: FocusPhase;
   cycle: number; // séances de concentration terminées dans la série en cours
   presetId: ID;
@@ -272,6 +282,9 @@ export interface FocusSession {
   plannedMin: number;
   minutes: number; // temps réellement passé (pauses exclues)
   completed: boolean; // false = arrêtée avant la fin
+  mode?: FocusMode;
+  plant?: string; // espèce de la plante obtenue
+  withered?: boolean; // mode « rester concentré » : l'app a été quittée
   taskId?: ID;
   taskTitle?: string;
   categoryId?: ID;

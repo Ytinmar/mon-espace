@@ -1,4 +1,4 @@
-import type { DayKey, FocusPhase, FocusPreset, FocusSession, FocusTimer } from '../data/types';
+import type { DayKey, FocusMode, FocusPhase, FocusPreset, FocusSession, FocusTimer } from '../data/types';
 import { addDays, range, toKey } from './dates';
 
 // Logique du minuteur, sans React ni base de données : chaque fonction reçoit l'état et l'heure,
@@ -13,6 +13,49 @@ export const PHASE_LABELS: Record<FocusPhase, string> = {
 const MIN = 60_000;
 /** Une séance arrêtée avant 1 minute n'est pas enregistrée. */
 export const MIN_SESSION_MS = MIN;
+
+// ---------- Chronomètre ----------
+/** Le chronomètre s'arrête tout seul au bout de 4 h (si on a oublié de l'arrêter). */
+export const CHRONO_MAX_MS = 4 * 60 * MIN;
+/** Temps pour qu'une plante soit adulte en mode chronomètre. */
+export const CHRONO_GROW_MS = 25 * MIN;
+/** En chronomètre, une séance « compte » (plante adulte, XP) à partir de 10 min. */
+export const CHRONO_MIN_COMPLETE_MS = 10 * MIN;
+/** Mode « rester concentré » : on peut quitter l'app 10 s sans conséquence. */
+export const STRICT_GRACE_MS = 10_000;
+
+export const isChrono = (t: FocusTimer) => t.mode === 'chrono';
+
+/** Chronomètre prêt (à l'arrêt). */
+export function chronoTimer(taskId?: string, projectId?: string): FocusTimer {
+  return { mode: 'chrono', phase: 'work', cycle: 0, presetId: 'chrono', durationMs: CHRONO_MAX_MS, running: false, remainingMs: CHRONO_MAX_MS, focusedMs: 0, taskId, projectId };
+}
+
+/** Minuteur prêt dans le mode choisi. */
+export function readyTimer(mode: FocusMode, preset: FocusPreset, taskId?: string, projectId?: string): FocusTimer {
+  return mode === 'chrono' ? chronoTimer(taskId, projectId) : idleTimer(preset, 'work', 0, taskId, projectId);
+}
+
+/** XP d'une séance réussie : 10, puis 10 de plus par tranche complète de 25 min. */
+export function focusXp(minutes: number): number {
+  return 10 * Math.max(1, Math.floor(minutes / 25));
+}
+
+/** Croissance de la plante (0..1) pendant une séance de concentration. */
+export function growth(t: FocusTimer, now: number): number {
+  if (t.phase !== 'work') return 0;
+  const e = elapsedMs(t, now);
+  return Math.min(1, e / (isChrono(t) ? CHRONO_GROW_MS : t.durationMs));
+}
+
+/** Affichage du chronomètre : 12:34 puis 1:02:34. */
+export function formatElapsed(ms: number): string {
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
+}
 
 export function phaseMs(preset: FocusPreset, phase: FocusPhase): number {
   return Math.round((phase === 'work' ? preset.work : phase === 'short' ? preset.short : preset.long) * MIN);
@@ -51,7 +94,7 @@ export function nextPhase(preset: FocusPreset, phase: FocusPhase, cycle: number)
   return done >= Math.max(1, preset.cycles) ? { phase: 'long', cycle: done } : { phase: 'short', cycle: done };
 }
 
-function sessionFrom(t: FocusTimer, end: number, focused: number, completed: boolean, task?: FocusTarget): FocusSession {
+function sessionFrom(t: FocusTimer, end: number, focused: number, completed: boolean, task?: FocusTarget, withered = false): FocusSession {
   const startTs = t.phaseStartedAt ?? end - focused;
   return {
     id: `${startTs}-${Math.random().toString(36).slice(2, 7)}`,
@@ -61,6 +104,9 @@ function sessionFrom(t: FocusTimer, end: number, focused: number, completed: boo
     plannedMin: Math.round(t.durationMs / MIN),
     minutes: Math.round(focused / MIN),
     completed,
+    mode: t.mode ?? 'pomodoro',
+    plant: t.plant,
+    ...(withered ? { withered: true } : {}),
     taskId: t.taskId,
     taskTitle: task?.title,
     categoryId: task?.categoryId,
@@ -87,6 +133,8 @@ export interface Step {
 export function complete(t: FocusTimer, preset: FocusPreset, now: number, autoStart: boolean, task?: FocusTarget): Step {
   const end = t.endAt ?? now;
   const focused = elapsedMs(t, end);
+  // chronomètre : arrêt automatique au bout de 4 h
+  if (isChrono(t)) return { timer: chronoTimer(t.taskId, t.projectId), session: sessionFrom(t, end, focused, true, task) };
   const session = t.phase === 'work' ? sessionFrom(t, end, focused, true, task) : undefined;
   const n = nextPhase(preset, t.phase, t.cycle);
   let next = idleTimer(preset, n.phase, n.cycle, t.taskId, t.projectId);
@@ -106,7 +154,23 @@ export function skip(t: FocusTimer, preset: FocusPreset, now: number, task?: Foc
 /** Tout arrêter : la série recommence à zéro. */
 export function stop(t: FocusTimer, now: number, task?: FocusTarget): { session?: FocusSession } {
   const focused = elapsedMs(t, now);
+  if (isChrono(t)) return { session: focused >= MIN_SESSION_MS ? sessionFrom(t, now, focused, focused >= CHRONO_MIN_COMPLETE_MS, task) : undefined };
   return { session: t.phase === 'work' && focused >= MIN_SESSION_MS ? sessionFrom(t, now, focused, false, task) : undefined };
+}
+
+/**
+ * Mode « rester concentré » : l'app a été quittée à `leftAt` pendant la concentration.
+ * Revenue à temps (ou séance déjà finie avant) : rien ne change. Sinon la plante fane :
+ * la séance s'arrête à l'heure du départ (le temps déjà fait reste compté, sans XP).
+ */
+export function leftApp(t: FocusTimer, leftAt: number, now: number, task?: FocusTarget): { withered: boolean; timer: FocusTimer; session?: FocusSession } {
+  const unchanged = { withered: false, timer: t };
+  if (!t.running || t.phase !== 'work' || !t.runStartedAt || leftAt < t.runStartedAt) return unchanged;
+  if (now - leftAt <= STRICT_GRACE_MS) return unchanged;
+  if (t.endAt && t.endAt <= leftAt + STRICT_GRACE_MS) return unchanged; // la séance était finie
+  const focused = elapsedMs(t, leftAt);
+  const session = focused >= MIN_SESSION_MS ? sessionFrom(t, leftAt, focused, false, task, true) : undefined;
+  return { withered: true, timer: isChrono(t) ? chronoTimer(t.taskId, t.projectId) : { ...t, running: false, endAt: undefined, runStartedAt: undefined, phaseStartedAt: undefined, focusedMs: 0, remainingMs: t.durationMs, plant: undefined }, session };
 }
 
 export function formatClock(ms: number): string {

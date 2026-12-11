@@ -74,3 +74,85 @@ describe('statistiques de concentration', () => {
     expect(d.map((x) => x.minutes)).toEqual([25, 35, 50]);
   });
 });
+
+import { chronoTimer, CHRONO_MAX_MS, focusXp, formatElapsed, growth, leftApp, STRICT_GRACE_MS } from './focus';
+import { grownMinutes, isUnlocked, nextUnlock, sessionStage, stageOf } from './plants';
+
+describe('chronomètre', () => {
+  it('compte le temps jusqu’à l’arrêt, pauses exclues', () => {
+    let t = start(chronoTimer('task'), T0);
+    t = pause(t, T0 + 20 * MIN);
+    t = start(t, T0 + 30 * MIN);
+    const r = stop(t, T0 + 45 * MIN, { title: 'Réviser' });
+    expect(r.session).toMatchObject({ minutes: 35, completed: true, mode: 'chrono', taskTitle: 'Réviser', start: T0, end: T0 + 45 * MIN });
+  });
+  it('moins de 10 min : comptée mais pas « réussie » ; moins de 1 min : rien', () => {
+    expect(stop(start(chronoTimer(), T0), T0 + 8 * MIN).session).toMatchObject({ minutes: 8, completed: false });
+    expect(stop(start(chronoTimer(), T0), T0 + 40_000).session).toBeUndefined();
+  });
+  it('s’arrête tout seul au bout de 4 h', () => {
+    const t = start(chronoTimer(), T0);
+    expect(t.endAt).toBe(T0 + CHRONO_MAX_MS);
+    const r = complete(t, P, T0 + 5 * 60 * MIN, false);
+    expect(r.session).toMatchObject({ minutes: 240, completed: true, end: T0 + CHRONO_MAX_MS });
+    expect(r.timer).toMatchObject({ mode: 'chrono', running: false, focusedMs: 0 });
+  });
+  it('affichage au-delà d’une heure', () => {
+    expect(formatElapsed(65 * 1000)).toBe('01:05');
+    expect(formatElapsed(62 * MIN + 5000)).toBe('1:02:05');
+  });
+  it('XP : 10 par tranche de 25 min, au moins 10', () => {
+    expect(focusXp(12)).toBe(10);
+    expect(focusXp(25)).toBe(10);
+    expect(focusXp(50)).toBe(20);
+    expect(focusXp(130)).toBe(50);
+  });
+});
+
+describe('plante', () => {
+  it('pousse avec la séance (25 min en chronomètre)', () => {
+    const p = start(idleTimer(P), T0);
+    expect(growth(p, T0 + 12.5 * MIN)).toBeCloseTo(0.5);
+    const c = start(chronoTimer(), T0);
+    expect(growth(c, T0 + 50 * MIN)).toBe(1);
+    expect(growth(idleTimer(P, 'short'), T0)).toBe(0);
+    expect([0, 0.1, 0.4, 0.8, 1].map(stageOf)).toEqual([0, 1, 2, 3, 4]);
+  });
+  it('taille de la plante obtenue', () => {
+    const base = { id: 'x', date: '2026-12-10', start: 0, end: 0, plannedMin: 25 };
+    expect(sessionStage({ ...base, minutes: 25, completed: true })).toBe(4);
+    expect(sessionStage({ ...base, minutes: 10, completed: false })).toBe(2);
+    expect(sessionStage({ ...base, minutes: 12, completed: true, mode: 'chrono' })).toBe(2);
+    expect(sessionStage({ ...base, minutes: 60, completed: true, mode: 'chrono' })).toBe(4);
+    expect(sessionStage({ ...base, minutes: 1, completed: false, withered: true })).toBe(1);
+  });
+  it('espèces débloquées avec le temps (les plantes fanées ne comptent pas)', () => {
+    const base = { id: 'x', date: '2026-12-10', start: 0, end: 0, plannedMin: 25, completed: true };
+    const min = grownMinutes([{ ...base, minutes: 100 }, { ...base, minutes: 30, withered: true }]);
+    expect(min).toBe(100);
+    expect(isUnlocked('oak', min)).toBe(true);
+    expect(isUnlocked('fir', min)).toBe(false);
+    expect(nextUnlock(min)).toEqual({ name: 'Sapin', left: 20 });
+  });
+});
+
+describe('rester concentré', () => {
+  const running = () => start(idleTimer(P), T0);
+  it('revenir avant 10 s : rien ne change', () => {
+    const r = leftApp(running(), T0 + 5 * MIN, T0 + 5 * MIN + STRICT_GRACE_MS);
+    expect(r.withered).toBe(false);
+  });
+  it('partir plus longtemps : la plante fane, le temps fait reste compté sans réussite', () => {
+    const r = leftApp(running(), T0 + 12 * MIN, T0 + 20 * MIN, { title: 'Droit' });
+    expect(r.withered).toBe(true);
+    expect(r.session).toMatchObject({ minutes: 12, completed: false, withered: true, end: T0 + 12 * MIN });
+    expect(r.timer).toMatchObject({ running: false, phase: 'work', remainingMs: 25 * MIN, focusedMs: 0 });
+  });
+  it('la séance était déjà finie quand on est parti : pas de fanage', () => {
+    expect(leftApp(running(), T0 + 24 * MIN + 55_000, T0 + 40 * MIN).withered).toBe(false);
+  });
+  it('en pause ou pendant une pause : pas concerné', () => {
+    expect(leftApp(pause(running(), T0 + MIN), T0 + 2 * MIN, T0 + 30 * MIN).withered).toBe(false);
+    expect(leftApp(start(idleTimer(P, 'short'), T0), T0 + MIN, T0 + 30 * MIN).withered).toBe(false);
+  });
+});

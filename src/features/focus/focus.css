@@ -41,3 +41,25 @@
   .focus-pill { bottom: calc(var(--safe-bottom) + 84px); right: 12px; }
   .fp-label { display: none; }
 }
+
+/* Chronomètre, plante, jardin */
+.focus-modes { display: flex; justify-content: center; }
+.focus-ring.with-plant .fr-time { font-size: 50px; }
+.focus-ring.with-plant .fr-inner { gap: 0; margin-top: -6px; }
+.plant-pick { display: flex; justify-content: center; margin: -4px 0 12px; }
+.focus-finish { min-height: 52px; border-radius: 999px; padding: 0 18px; font-weight: 600; }
+.focus-quote { text-align: center; color: var(--ink-2); font-style: italic; margin-top: 14px; font-size: 15px; }
+.plant { display: block; overflow: visible; }
+.garden { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; background: color-mix(in srgb, #3f8f6b 8%, var(--surface-2)); border-radius: 14px; padding: 10px; }
+.garden-cell { display: grid; place-items: center; border-radius: 10px; }
+.garden-empty { display: flex; align-items: center; gap: 12px; }
+.plant-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.plant-choice {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 8px; border-radius: 14px;
+  border: 2px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer;
+}
+.plant-choice.on { border-color: var(--accent); background: var(--accent-soft); }
+.plant-choice:disabled { cursor: default; }
+.plant-choice .small { display: inline-flex; align-items: center; gap: 3px; }
+.plant-locked { filter: grayscale(1); opacity: 0.4; }
+.focus-page .list-item .plant { flex: none; }

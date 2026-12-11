@@ -1,9 +1,10 @@
-import { Check, Coffee, Pause, Play, Plus, SkipForward, Square, Timer, Volume2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Check, Coffee, Pause, Play, Plus, SkipForward, Sprout, Square, Timer, Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   deleteFocusPreset,
   deleteFocusSession,
   focusPause,
+  focusSetMode,
   focusSetPreset,
   focusSetTask,
   focusSkip,
@@ -15,13 +16,16 @@ import {
   updateFocusOptions,
 } from '../../data/actions';
 import { useFocusSessions, useProjects, useSettings, useTasks, useToday } from '../../data/hooks';
-import type { FocusPreset, FocusSession, Task } from '../../data/types';
+import type { AmbientSound, FocusMode, FocusPreset, FocusSession, Task } from '../../data/types';
 import { addDays, formatDayMonth, formatShort, WEEKDAYS_ABBR, weekday } from '../../domain/dates';
-import { focusSummary, formatClock, formatMinutes, idleTimer, minutesByDay, PHASE_LABELS, remainingMs } from '../../domain/focus';
+import { CHRONO_GROW_MS, elapsedMs, focusSummary, focusXp, formatClock, formatElapsed, formatMinutes, growth, isChrono, minutesByDay, PHASE_LABELS, readyTimer, remainingMs } from '../../domain/focus';
+import { plantName, quoteFor, sessionStage, stageOf } from '../../domain/plants';
 import { inboxTasks, occurrencesOn, overdueTasks } from '../../domain/tasks';
 import { projectTasks, remainingTasks } from '../../domain/projects';
 import { ConfirmButton, Ring, Segmented, Sheet, useToast } from '../../ui/components';
-import { chime, unlockAudio } from '../../ui/sound';
+import { ambientPlaying, chime, startAmbient, stopAmbient, unlockAudio } from '../../ui/sound';
+import { GardenCard, PlantSheet } from './Garden';
+import { Plant } from './Plant';
 import { BarChart } from '../stats/Charts';
 import '../stats/stats.css';
 import { useTicker } from './FocusEngine';
@@ -35,7 +39,10 @@ export function FocusPage() {
   const toast = useToast();
   const [editing, setEditing] = useState<FocusPreset | null>(null);
   const preset = settings.focusPresets.find((p) => p.id === settings.focusPresetId) ?? settings.focusPresets[0];
-  const t = settings.focusTimer ?? idleTimer(preset);
+  const mode: FocusMode = settings.focusMode ?? 'pomodoro';
+  const t = settings.focusTimer ?? readyTimer(mode, preset);
+  const chrono = isChrono(t);
+  const [plantSheet, setPlantSheet] = useState(false);
   const now = useTicker(t.running);
   const started = t.running || !!t.phaseStartedAt;
 
@@ -72,7 +79,11 @@ export function FocusPage() {
 
   if (!sessions || !tasks) return null;
   const left = remainingMs(t, now);
-  const progress = 1 - left / t.durationMs;
+  const elapsed = elapsedMs(t, now);
+  const progress = chrono ? Math.min(1, elapsed / CHRONO_GROW_MS) : 1 - left / t.durationMs;
+  const grow = growth(t, now);
+  const showPlant = settings.focusOptions.plant && t.phase === 'work';
+  const species = t.plant ?? settings.focusPlant ?? 'oak';
   const isBreak = t.phase !== 'work';
   const cycles = Math.max(1, preset.cycles);
   const doneInSet = t.phase === 'long' ? cycles : t.cycle % cycles;
@@ -97,69 +108,138 @@ export function FocusPage() {
           <p className="sub">
             {todaySessions.length
               ? `Aujourd'hui : ${formatMinutes(todayMin)} de concentration en ${todaySessions.length} séance${todaySessions.length > 1 ? 's' : ''}.`
-              : 'Une séance de concentration, puis une vraie pause.'}
+              : chrono
+                ? 'Lance le chronomètre et arrête-le quand tu as fini.'
+                : 'Une séance de concentration, puis une vraie pause.'}
           </p>
         </div>
       </div>
 
       <div className="focus-layout">
         <div className={`card focus-main ${isBreak ? 'is-break' : ''}`}>
-          <div className="row wrap" style={{ justifyContent: 'center', gap: 8 }}>
-            <Segmented
-              value={preset.id}
-              options={settings.focusPresets.map((p) => ({ value: p.id, label: p.name }))}
-              onChange={(id) => (started ? toast('Arrête le minuteur pour changer de préréglage') : void focusSetPreset(id))}
-              label="Préréglage"
+          <div className="focus-modes">
+            <Segmented<FocusMode>
+              label="Type de séance"
+              value={mode}
+              options={[
+                { value: 'pomodoro', label: 'Minuteur' },
+                { value: 'chrono', label: 'Chronomètre' },
+              ]}
+              onChange={(m) => (started ? toast('Termine la séance en cours pour changer de mode') : void focusSetMode(m))}
             />
           </div>
-          <p className="small muted" style={{ textAlign: 'center', marginTop: 8 }}>
-            {preset.work} min de concentration · pauses de {preset.short} et {preset.long} min · pause longue toutes les {preset.cycles} séances{' '}
-            <button className="link-btn" onClick={() => setEditing(preset)}>
-              Modifier
-            </button>
-          </p>
+          {chrono ? (
+            <p className="small muted" style={{ textAlign: 'center', marginTop: 8 }}>
+              Le temps défile jusqu'à ce que tu arrêtes. La plante est adulte à 25 min ; la séance rapporte de l'XP à partir de 10 min.
+            </p>
+          ) : (
+            <>
+              <div className="row wrap" style={{ justifyContent: 'center', gap: 8, marginTop: 10 }}>
+                <Segmented
+                  value={preset.id}
+                  options={settings.focusPresets.map((p) => ({ value: p.id, label: p.name }))}
+                  onChange={(id) => (started ? toast('Arrête le minuteur pour changer de préréglage') : void focusSetPreset(id))}
+                  label="Préréglage"
+                />
+              </div>
+              <p className="small muted" style={{ textAlign: 'center', marginTop: 8 }}>
+                {preset.work} min de concentration · pauses de {preset.short} et {preset.long} min · pause longue toutes les {preset.cycles} séances{' '}
+                <button className="link-btn" onClick={() => setEditing(preset)}>
+                  Modifier
+                </button>
+              </p>
+            </>
+          )}
 
-          <div className="focus-ring">
-            <Ring value={progress} size={260} stroke={14} color={isBreak ? 'var(--secondary)' : 'var(--accent)'}>
+          <div className={`focus-ring ${showPlant ? 'with-plant' : ''}`}>
+            <Ring value={progress} size={280} stroke={14} color={isBreak ? 'var(--secondary)' : 'var(--accent)'}>
               <div className="fr-inner">
-                <span className="fr-phase">
-                  {isBreak ? <Coffee size={16} /> : <Timer size={16} />} {PHASE_LABELS[t.phase]}
-                </span>
+                {showPlant ? (
+                  <Plant species={species} stage={stageOf(grow)} size={112} title={`${plantName(species)} : ${Math.round(grow * 100)} %`} />
+                ) : (
+                  <span className="fr-phase">
+                    {isBreak ? <Coffee size={16} /> : <Timer size={16} />} {chrono ? 'Chronomètre' : PHASE_LABELS[t.phase]}
+                  </span>
+                )}
                 <span className="fr-time" aria-live="off">
-                  {formatClock(left)}
+                  {chrono ? formatElapsed(elapsed) : formatClock(left)}
                 </span>
-                <span className="fr-sub">{t.running ? `Fin à ${new Date(t.endAt!).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : started ? 'En pause' : 'Prêt'}</span>
+                <span className="fr-sub">
+                  {chrono
+                    ? t.running
+                      ? grow < 1
+                        ? `Plante adulte dans ${Math.ceil((CHRONO_GROW_MS - elapsed) / 60_000)} min`
+                        : `Depuis ${new Date(t.phaseStartedAt!).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+                      : started
+                        ? 'En pause'
+                        : 'Prêt'
+                    : t.running
+                      ? `Fin à ${new Date(t.endAt!).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+                      : started
+                        ? 'En pause'
+                        : showPlant
+                          ? PHASE_LABELS[t.phase]
+                          : 'Prêt'}
+                </span>
               </div>
             </Ring>
           </div>
+          {settings.focusOptions.plant && (
+            <div className="plant-pick">
+              <button className="link-btn small" onClick={() => setPlantSheet(true)}>
+                <Sprout size={14} /> {plantName(settings.focusPlant)} · changer de plante
+              </button>
+            </div>
+          )}
 
-          <div className="cycle-dots" aria-label={`${doneInSet} séance${doneInSet > 1 ? 's' : ''} sur ${cycles} avant la pause longue`}>
+          {!chrono && <div className="cycle-dots" aria-label={`${doneInSet} séance${doneInSet > 1 ? 's' : ''} sur ${cycles} avant la pause longue`}>
             {Array.from({ length: cycles }, (_, i) => (
               <i key={i} className={i < doneInSet ? 'on' : i === doneInSet && t.phase === 'work' ? 'cur' : ''} />
             ))}
-          </div>
+          </div>}
 
           <div className="focus-controls">
             {started && (
               <button
-                className="icon-btn filled big"
-                aria-label="Arrêter"
+                className={chrono ? 'btn focus-finish' : 'icon-btn filled big'}
+                aria-label={chrono ? 'Terminer la séance' : 'Arrêter'}
                 onClick={async () => {
                   const s = await focusStop();
-                  toast(s ? `Séance arrêtée : ${s.minutes} min comptées` : 'Minuteur arrêté');
+                  if (!chrono) return toast(s ? `Séance arrêtée : ${s.minutes} min comptées` : 'Minuteur arrêté');
+                  toast(
+                    !s
+                      ? 'Moins d’une minute : séance non comptée'
+                      : s.completed
+                        ? `Bravo ! ${formatMinutes(s.minutes)} de concentration, +${focusXp(s.minutes)} XP`
+                        : `${s.minutes} min comptées. À partir de 10 min, la séance rapporte de l’XP.`,
+                  );
                 }}
               >
-                <Square size={20} />
+                {chrono ? (
+                  <>
+                    <Check size={18} /> Terminer
+                  </>
+                ) : (
+                  <Square size={20} />
+                )}
               </button>
             )}
             <button className="btn primary focus-go" onClick={main}>
               {t.running ? <Pause size={22} /> : <Play size={22} />}
               {t.running ? 'Pause' : started ? 'Reprendre' : isBreak ? 'Commencer la pause' : 'Démarrer'}
             </button>
-            <button className="icon-btn filled big" aria-label={isBreak ? 'Passer la pause' : 'Passer à la pause'} onClick={() => void focusSkip()}>
-              <SkipForward size={20} />
-            </button>
+            {!chrono && (
+              <button className="icon-btn filled big" aria-label={isBreak ? 'Passer la pause' : 'Passer à la pause'} onClick={() => void focusSkip()}>
+                <SkipForward size={20} />
+              </button>
+            )}
           </div>
+          {t.running && t.phase === 'work' && t.phaseStartedAt && <p className="focus-quote">« {quoteFor(t.phaseStartedAt)} »</p>}
+          {settings.focusOptions.strict && t.phase === 'work' && (t.running || started) && (
+            <p className="small faint" style={{ textAlign: 'center', marginTop: 6 }}>
+              Rester concentré est activé : quitter l'app plus de 10 s fait faner la plante.
+            </p>
+          )}
 
           <div className="field" style={{ marginTop: 18 }}>
             <label htmlFor="focus-task">Sur quoi travailles-tu ?</label>
@@ -249,15 +329,41 @@ export function FocusPage() {
         </div>
       </div>
 
+      <GardenCard sessions={sessions} today={today} />
       <History sessions={sessions} today={today} />
+      {plantSheet && <PlantSheet sessions={sessions} current={settings.focusPlant ?? 'oak'} onClose={() => setPlantSheet(false)} />}
       {editing && <PresetSheet key={editing.id} preset={editing} canDelete={settings.focusPresets.length > 1} onClose={() => setEditing(null)} onNew={() => setEditing({ id: uid(), name: 'Perso', work: 30, short: 5, long: 15, cycles: 4 })} isNew={!settings.focusPresets.some((p) => p.id === editing.id)} />}
     </div>
   );
 }
 
+const AMBIENTS: { value: AmbientSound; label: string }[] = [
+  { value: 'none', label: 'Aucune' },
+  { value: 'rain', label: 'Pluie' },
+  { value: 'waves', label: 'Vagues' },
+  { value: 'brown', label: 'Bruit brun' },
+];
+
 function FocusOptionsCard() {
-  const { focusOptions: o } = useSettings();
+  const { focusOptions: o, focusTimer } = useSettings();
   const toast = useToast();
+  const [preview, setPreview] = useState(false);
+  const playingForReal = !!focusTimer?.running && focusTimer.phase === 'work';
+  // l'écoute d'essai s'arrête en quittant la page (sauf si une séance la joue pour de vrai)
+  const live = useRef({ preview, playingForReal });
+  live.current = { preview, playingForReal };
+  useEffect(() => () => void (live.current.preview && !live.current.playingForReal && stopAmbient()), []);
+  const togglePreview = () => {
+    unlockAudio();
+    if (preview || ambientPlaying()) {
+      setPreview(false);
+      if (!playingForReal) stopAmbient();
+      return;
+    }
+    if (o.ambient === 'none') return;
+    startAmbient(o.ambient, o.ambientVolume);
+    setPreview(true);
+  };
   const hasWakeLock = 'wakeLock' in navigator;
   const hasNotif = typeof Notification !== 'undefined';
   return (
@@ -316,6 +422,65 @@ function FocusOptionsCard() {
           />
         </label>
       )}
+      <label className="toggle-row">
+        <span>
+          Rester concentré
+          <span className="small muted block">Si tu quittes l'app plus de 10 s pendant une séance, ta plante fane (le temps déjà fait reste compté, sans XP). Verrouiller l'écran compte aussi comme quitter l'app.</span>
+        </span>
+        <input type="checkbox" className="switch" checked={o.strict} onChange={() => void updateFocusOptions({ strict: !o.strict })} />
+      </label>
+      <label className="toggle-row">
+        <span>
+          Faire pousser une plante
+          <span className="small muted block">Elle grandit pendant la séance et rejoint ton jardin.</span>
+        </span>
+        <input type="checkbox" className="switch" checked={o.plant} onChange={() => void updateFocusOptions({ plant: !o.plant })} />
+      </label>
+      <div className="field" style={{ marginTop: 6 }}>
+        <label htmlFor="focus-ambient">Ambiance sonore pendant la concentration</label>
+        <div className="row" style={{ gap: 8 }}>
+          <select
+            id="focus-ambient"
+            className="select grow"
+            value={o.ambient}
+            onChange={(e) => {
+              const ambient = e.target.value as AmbientSound;
+              void updateFocusOptions({ ambient });
+              if (preview) {
+                if (ambient === 'none') {
+                  setPreview(false);
+                  if (!playingForReal) stopAmbient();
+                } else startAmbient(ambient, o.ambientVolume);
+              }
+            }}
+          >
+            {AMBIENTS.map((a) => (
+              <option key={a.value} value={a.value}>{a.label}</option>
+            ))}
+          </select>
+          {o.ambient !== 'none' && (
+            <button className="btn" onClick={togglePreview} aria-label={preview ? 'Arrêter l’écoute' : 'Écouter l’ambiance'}>
+              {preview ? <VolumeX size={17} /> : <Volume2 size={17} />}
+              {preview ? 'Stop' : 'Écouter'}
+            </button>
+          )}
+        </div>
+        {o.ambient !== 'none' && (
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={o.ambientVolume}
+            aria-label="Volume de l'ambiance"
+            onChange={(e) => void updateFocusOptions({ ambientVolume: Number(e.target.value) })}
+            style={{ marginTop: 8, width: '100%', accentColor: 'var(--accent)' }}
+          />
+        )}
+      </div>
+      <p className="small faint">
+        L'ambiance s'arrête si l'écran se verrouille ou si tu changes d'app (limite d'iPadOS pour les apps web).
+      </p>
       <p className="small faint">
         Une app web ne peut pas sonner quand elle est fermée. Le minuteur reste exact : en revenant dans l'app, la séance est comptée à l'heure prévue.
       </p>
@@ -341,12 +506,13 @@ function History(props: { sessions: FocusSession[]; today: string }) {
         <div className="list">
           {shown.map((s) => (
             <div key={s.id} className="list-item">
-              <span className={`fs-dot ${s.completed ? 'ok' : ''}`} aria-hidden="true" />
+              <Plant species={s.plant} stage={sessionStage(s)} withered={s.withered} size={36} title={plantName(s.plant)} />
               <div className="body">
                 <div className="title">{s.taskTitle ?? 'Concentration'}</div>
                 <div className="meta">
                   {s.date === props.today ? "Aujourd'hui" : formatDayMonth(s.date)} · {time(s.start)} – {time(s.end)} · {formatMinutes(s.minutes)}
-                  {s.completed ? '' : ` sur ${s.plannedMin} (arrêtée)`}
+                  {s.mode === 'chrono' ? ' · chronomètre' : s.completed ? '' : ` sur ${s.plannedMin} (arrêtée)`}
+                  {s.withered && ' · plante fanée'}
                 </div>
               </div>
               <ConfirmButton

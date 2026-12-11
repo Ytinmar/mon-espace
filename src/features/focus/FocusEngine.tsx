@@ -1,10 +1,12 @@
 import { Coffee, Pause, Play, Timer } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { focusCompleteIfDue, focusPause, focusStart } from '../../data/actions';
+import { useEffect, useRef, useState } from 'react';
+import { focusCompleteIfDue, focusPause, focusReturned, focusStart } from '../../data/actions';
 import { useSettings } from '../../data/hooks';
-import { formatClock, PHASE_LABELS, remainingMs } from '../../domain/focus';
+import { elapsedMs, formatClock, formatElapsed, isChrono, PHASE_LABELS, remainingMs } from '../../domain/focus';
 import { useToast } from '../../ui/components';
-import { chime, notify, unlockAudio } from '../../ui/sound';
+import { chime, notify, setAmbientVolume, startAmbient, stopAmbient, unlockAudio } from '../../ui/sound';
+
+const LEFT_KEY = 'mon-espace-focus-left-at';
 
 /** Heure actuelle rafraîchie souvent, seulement quand c'est utile (minuteur en marche). */
 export function useTicker(active: boolean): number {
@@ -27,15 +29,38 @@ export function FocusEngine() {
   const t = settings.focusTimer;
   const toast = useToast();
   const opts = settings.focusOptions;
+  const live = useRef({ t, opts });
+  live.current = { t, opts };
+
+  // mode « rester concentré » : on note l'heure à laquelle l'app passe en arrière-plan
+  // (stockage immédiat et synchrone, qui survit même si l'app est fermée ensuite)
+  useEffect(() => {
+    const onVis = () => {
+      const { t: cur, opts: o } = live.current;
+      if (document.visibilityState === 'hidden' && o.strict && cur?.running && cur.phase === 'work') localStorage.setItem(LEFT_KEY, String(Date.now()));
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   // fin de phase
   useEffect(() => {
     let id: number | undefined;
     const check = async () => {
+      // en « rester concentré », app quittée : rien n'est décidé avant le retour
+      if (document.visibilityState === 'hidden' && localStorage.getItem(LEFT_KEY)) return;
+      const left = Number(localStorage.getItem(LEFT_KEY));
+      if (left) {
+        localStorage.removeItem(LEFT_KEY);
+        const s = await focusReturned(left);
+        if (s === 'withered') toast('Ta plante a fané : tu as quitté l’app pendant la séance.');
+        else if (s === 'safe' && Date.now() - left > 2000) toast('Juste à temps : ta plante pousse toujours.');
+      }
       const r = await focusCompleteIfDue();
       if (!r) return;
-      const msg =
-        r.finished === 'work'
+      const msg = isChrono(r.next)
+        ? 'Chronomètre arrêté automatiquement au bout de 4 h.'
+        : r.finished === 'work'
           ? `Séance terminée ! ${r.next.phase === 'long' ? 'Place à une pause longue.' : 'Place à une pause.'}`
           : 'Pause terminée. On s’y remet ?';
       toast(msg);
@@ -51,6 +76,19 @@ export function FocusEngine() {
       document.removeEventListener('visibilitychange', onVis);
     };
   }, [t?.running, t?.endAt, opts.sound, opts.notify]);
+
+  // ambiance sonore pendant la concentration
+  const ambientOn = !!t?.running && t.phase === 'work' && opts.ambient !== 'none';
+  useEffect(() => {
+    if (!ambientOn) return stopAmbient();
+    startAmbient(opts.ambient as 'rain' | 'waves' | 'brown', opts.ambientVolume);
+    // au retour dans l'app, le son peut avoir été suspendu par le système
+    const onVis = () => document.visibilityState === 'visible' && startAmbient(opts.ambient as 'rain' | 'waves' | 'brown', live.current.opts.ambientVolume);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [ambientOn, opts.ambient]);
+  useEffect(() => setAmbientVolume(opts.ambientVolume), [opts.ambientVolume]);
+  useEffect(() => () => stopAmbient(), []);
 
   // écran allumé pendant le minuteur
   useEffect(() => {
@@ -93,8 +131,8 @@ export function FocusPill(props: { onOpen: () => void }) {
     <div className={`focus-pill ${t.phase}`} role="status">
       <button className="fp-main" onClick={props.onOpen} aria-label="Ouvrir le mode concentration">
         <Icon size={16} />
-        <span className="fp-time">{formatClock(remainingMs(t, now))}</span>
-        <span className="fp-label">{PHASE_LABELS[t.phase]}</span>
+        <span className="fp-time">{isChrono(t) ? formatElapsed(elapsedMs(t, now)) : formatClock(remainingMs(t, now))}</span>
+        <span className="fp-label">{isChrono(t) ? 'Chronomètre' : PHASE_LABELS[t.phase]}</span>
       </button>
       <button
         className="fp-btn"

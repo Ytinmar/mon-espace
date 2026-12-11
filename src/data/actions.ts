@@ -1,7 +1,7 @@
 // Toutes les écritures passent par ce fichier : l'interface n'accède jamais directement à la base.
 import { db } from './db';
 import { DEFAULT_SETTINGS, defaultCategories } from './defaults';
-import type { Category, DayKey, FocusOptions, FocusPreset, FocusSession, Folder, Goal, Habit, JournalEntry, Note, Project, Review, Settings, Task } from './types';
+import type { Category, DayKey, FocusMode, FocusOptions, FocusPreset, FocusSession, Folder, Goal, Habit, JournalEntry, Note, Project, Review, Settings, Task } from './types';
 import { startOfWeek, todayKey } from '../domain/dates';
 import { XP, capped } from '../domain/xp';
 import { isDone, isWeekly, logMap, weekCount } from '../domain/habits';
@@ -24,7 +24,7 @@ export async function ensureSetup(): Promise<void> {
       if ((await db.categories.count()) === 0) await db.categories.bulkPut(defaultCategories(Date.now()));
     } else {
       // complète les réglages ajoutés par une version plus récente
-      const merged: Settings = { ...DEFAULT_SETTINGS, ...s };
+      const merged: Settings = { ...DEFAULT_SETTINGS, ...s, focusOptions: { ...DEFAULT_SETTINGS.focusOptions, ...s.focusOptions } };
       // un nouveau bloc s'insère juste après celui qui le précède dans l'ordre par défaut
       const list = [...merged.dashboard];
       DEFAULT_SETTINGS.dashboard.forEach((b, i) => {
@@ -348,7 +348,8 @@ export async function deleteReview(id: string): Promise<void> {
 async function focusContext() {
   const s = (await db.settings.get('main')) ?? DEFAULT_SETTINGS;
   const preset = s.focusPresets.find((p) => p.id === s.focusPresetId) ?? s.focusPresets[0] ?? DEFAULT_SETTINGS.focusPresets[0];
-  const timer = s.focusTimer ?? F.idleTimer(preset);
+  const mode: FocusMode = s.focusMode ?? 'pomodoro';
+  const timer = s.focusTimer ?? F.readyTimer(mode, preset);
   const task = timer.taskId ? await db.tasks.get(timer.taskId) : undefined;
   const project = !task && timer.projectId ? await db.projects.get(timer.projectId) : undefined;
   const target = task
@@ -356,18 +357,20 @@ async function focusContext() {
     : project
       ? { title: project.title, categoryId: project.categoryId, projectId: project.id }
       : undefined;
-  return { s, preset, timer, task: target };
+  return { s, preset, mode, timer, task: target };
 }
 
 async function recordFocusSession(session?: FocusSession) {
   if (!session) return;
   await db.focus.put(session);
-  if (session.completed) await grantXp(`focus:${session.id}`, session.date, XP.focus, 'Séance de concentration');
+  if (session.completed && !session.withered) await grantXp(`focus:${session.id}`, session.date, F.focusXp(session.minutes), 'Séance de concentration');
 }
 
 export async function focusStart(): Promise<void> {
-  const { timer } = await focusContext();
-  await db.settings.update('main', { focusTimer: F.start(timer, Date.now()) });
+  const { s, timer } = await focusContext();
+  // l'espèce de la plante est fixée au début de la séance
+  const plant = timer.phase === 'work' ? timer.plant ?? s.focusPlant ?? 'oak' : undefined;
+  await db.settings.update('main', { focusTimer: { ...F.start(timer, Date.now()), plant } });
 }
 
 export async function focusPause(): Promise<void> {
@@ -387,9 +390,9 @@ export async function focusSkip(): Promise<void> {
 /** Arrête tout ; renvoie la séance gardée (si ≥ 1 min de concentration). */
 export async function focusStop(): Promise<FocusSession | undefined> {
   return db.transaction('rw', db.settings, db.tasks, db.projects, db.focus, db.xp, async () => {
-    const { timer, preset, task } = await focusContext();
+    const { timer, preset, mode, task } = await focusContext();
     const r = F.stop(timer, Date.now(), task);
-    await db.settings.update('main', { focusTimer: F.idleTimer(preset, 'work', 0, timer.taskId, timer.projectId) });
+    await db.settings.update('main', { focusTimer: F.readyTimer(mode, preset, timer.taskId, timer.projectId) });
     await recordFocusSession(r.session);
     return r.session;
   });
@@ -421,6 +424,7 @@ export async function focusSetPreset(id: string): Promise<void> {
   const s = await db.settings.get('main');
   const p = s?.focusPresets.find((x) => x.id === id);
   if (!s || !p || s.focusTimer?.running) return;
+  if (s.focusMode === 'chrono') return void (await db.settings.update('main', { focusPresetId: id }));
   await db.settings.update('main', { focusPresetId: id, focusTimer: F.idleTimer(p, 'work', 0, s.focusTimer?.taskId, s.focusTimer?.projectId) });
 }
 
@@ -431,7 +435,7 @@ export async function saveFocusPreset(p: FocusPreset): Promise<void> {
   const presets = exists ? s.focusPresets.map((x) => (x.id === p.id ? p : x)) : [...s.focusPresets, p];
   const patch: Partial<Settings> = { focusPresets: presets, focusPresetId: p.id };
   // le minuteur à l'arrêt prend les nouvelles durées
-  if (!s.focusTimer?.running && !s.focusTimer?.phaseStartedAt) patch.focusTimer = F.idleTimer(p, s.focusTimer?.phase ?? 'work', s.focusTimer?.cycle ?? 0, s.focusTimer?.taskId, s.focusTimer?.projectId);
+  if (s.focusMode !== 'chrono' && !s.focusTimer?.running && !s.focusTimer?.phaseStartedAt) patch.focusTimer = F.idleTimer(p, s.focusTimer?.phase ?? 'work', s.focusTimer?.cycle ?? 0, s.focusTimer?.taskId, s.focusTimer?.projectId);
   await db.settings.update('main', patch);
 }
 
@@ -442,9 +446,36 @@ export async function deleteFocusPreset(id: string): Promise<void> {
   const patch: Partial<Settings> = { focusPresets: presets };
   if (s.focusPresetId === id) {
     patch.focusPresetId = presets[0].id;
-    if (!s.focusTimer?.running) patch.focusTimer = F.idleTimer(presets[0], 'work', 0, s.focusTimer?.taskId, s.focusTimer?.projectId);
+    if (s.focusMode !== 'chrono' && !s.focusTimer?.running) patch.focusTimer = F.idleTimer(presets[0], 'work', 0, s.focusTimer?.taskId, s.focusTimer?.projectId);
   }
   await db.settings.update('main', patch);
+}
+
+/** Minuteur Pomodoro ou chronomètre (seulement à l'arrêt). */
+export async function focusSetMode(mode: FocusMode): Promise<void> {
+  const { preset, timer } = await focusContext();
+  if (timer.running || timer.phaseStartedAt) return;
+  await db.settings.update('main', { focusMode: mode, focusTimer: F.readyTimer(mode, preset, timer.taskId, timer.projectId) });
+}
+
+export async function focusSetPlant(id: string): Promise<void> {
+  await db.settings.update('main', { focusPlant: id });
+}
+
+/**
+ * Mode « rester concentré » : appelée au retour dans l'app (ou à son ouverture)
+ * avec l'heure à laquelle on l'a quittée. Renvoie 'withered' si la plante a fané.
+ */
+export async function focusReturned(leftAt: number): Promise<'withered' | 'safe' | null> {
+  return db.transaction('rw', db.settings, db.tasks, db.projects, db.focus, db.xp, async () => {
+    const { s, timer, task } = await focusContext();
+    if (!s.focusOptions.strict || !s.focusTimer || !timer.running || timer.phase !== 'work') return null;
+    const r = F.leftApp(timer, leftAt, Date.now(), task);
+    if (!r.withered) return 'safe';
+    await db.settings.update('main', { focusTimer: r.timer });
+    await recordFocusSession(r.session);
+    return 'withered';
+  });
 }
 
 export async function updateFocusOptions(patch: Partial<FocusOptions>): Promise<void> {
