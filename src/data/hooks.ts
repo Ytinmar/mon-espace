@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { db } from './db';
 import { DEFAULT_SETTINGS } from './defaults';
-import type { Category, Habit, HabitLog, Settings, Task } from './types';
+import type { Category, Goal, GoalSnapshot, Habit, HabitLog, Settings, Task } from './types';
 import { todayKey } from '../domain/dates';
 
 // Hooks « vivants » : l'écran se met à jour automatiquement à chaque modification de la base.
@@ -77,4 +77,12 @@ export function useNowMinutes(): number {
     return () => window.clearInterval(id);
   }, []);
   return m;
+}
+
+export function useGoals(): Goal[] | undefined {
+  return useLiveQuery(() => db.goals.orderBy('order').toArray(), []);
+}
+
+export function useGoalSnapshots(goalId: string): GoalSnapshot[] {
+  return useLiveQuery(() => db.goalSnapshots.where('goalId').equals(goalId).sortBy('date'), [goalId], []);
 }

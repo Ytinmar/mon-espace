@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { Category, Habit, HabitLog, Settings, Task, XpEvent } from './types';
+import type { Category, Goal, GoalSnapshot, Habit, HabitLog, Settings, Task, XpEvent } from './types';
 
 /**
  * Base de données locale (IndexedDB), stockée uniquement sur l'appareil.
@@ -12,6 +12,8 @@ export class AppDB extends Dexie {
   habits!: Table<Habit, string>;
   habitLogs!: Table<HabitLog, string>;
   xp!: Table<XpEvent, string>;
+  goals!: Table<Goal, string>;
+  goalSnapshots!: Table<GoalSnapshot, string>;
 
   constructor(name = 'mon-espace') {
     super(name);
@@ -23,11 +25,17 @@ export class AppDB extends Dexie {
       habitLogs: 'id, habitId, date, [habitId+date]',
       xp: 'key, date',
     });
+    // v2 : objectifs (les données existantes sont conservées)
+    this.version(2).stores({
+      tasks: 'id, date, status, categoryId, goalId',
+      goals: 'id, status, order',
+      goalSnapshots: 'id, goalId, date',
+    });
   }
 }
 
 export const db = new AppDB();
 
 /** Tables incluses dans les sauvegardes (à compléter quand de nouveaux modules arrivent). */
-export const BACKUP_TABLES = ['settings', 'categories', 'tasks', 'habits', 'habitLogs', 'xp'] as const;
+export const BACKUP_TABLES = ['settings', 'categories', 'tasks', 'habits', 'habitLogs', 'xp', 'goals', 'goalSnapshots'] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];

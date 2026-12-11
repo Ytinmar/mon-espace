@@ -1,10 +1,11 @@
 // Toutes les écritures passent par ce fichier : l'interface n'accède jamais directement à la base.
 import { db } from './db';
 import { DEFAULT_SETTINGS, defaultCategories } from './defaults';
-import type { Category, DayKey, Habit, Settings, Task } from './types';
+import type { Category, DayKey, Goal, Habit, Settings, Task } from './types';
 import { startOfWeek, todayKey } from '../domain/dates';
 import { XP, capped } from '../domain/xp';
 import { isDone, isWeekly, logMap, weekCount } from '../domain/habits';
+import { goalProgress } from '../domain/goals';
 
 export const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -34,11 +35,11 @@ export async function updateSettings(patch: Partial<Settings>): Promise<void> {
 
 // ---------- XP ----------
 
-async function grantXp(key: string, date: DayKey, base: number, label: string): Promise<void> {
+async function grantXp(key: string, date: DayKey, base: number, label: string, uncapped = false): Promise<void> {
   if (await db.xp.get(key)) return;
   const today = await db.xp.where('date').equals(date).toArray();
   const already = today.reduce((s, e) => s + e.amount, 0);
-  await db.xp.put({ key, date, amount: capped(base, already), label, createdAt: Date.now() });
+  await db.xp.put({ key, date, amount: uncapped ? base : capped(base, already), label, createdAt: Date.now() });
 }
 
 async function revokeXp(key: string): Promise<void> {
@@ -87,14 +88,18 @@ export function newTask(p: Partial<Task> = {}): Task {
 }
 
 export async function saveTask(t: Task): Promise<void> {
+  const before = await db.tasks.get(t.id);
   await db.tasks.put({ ...t, title: t.title.trim(), updatedAt: Date.now() });
+  await recordGoalProgress(before?.goalId, t.goalId);
 }
 
 export async function deleteTask(id: string): Promise<void> {
+  const before = await db.tasks.get(id);
   await db.transaction('rw', db.tasks, db.xp, async () => {
     await db.tasks.delete(id);
     await db.xp.filter((e) => e.key.startsWith(`task:${id}:`)).delete();
   });
+  await recordGoalProgress(before?.goalId);
 }
 
 /** Coche / décoche une occurrence. */
@@ -119,6 +124,7 @@ export async function toggleTaskDone(task: Task, day: DayKey): Promise<void> {
     if (nowDone) await grantXp(key, todayKey(), XP.task(t.priority), t.title);
     else await revokeXp(key);
   });
+  await recordGoalProgress(task.goalId);
 }
 
 export async function setTaskAbandoned(task: Task, day: DayKey, abandoned: boolean): Promise<void> {
@@ -133,6 +139,7 @@ export async function setTaskAbandoned(task: Task, day: DayKey, abandoned: boole
   t.updatedAt = Date.now();
   await db.tasks.put(t);
   await revokeXp(`task:${t.id}:${t.repeat ? day : 'once'}`);
+  await recordGoalProgress(t.goalId);
 }
 
 /** Reporte une tâche non récurrente (compté dans les statistiques « reportées »). */
@@ -217,4 +224,82 @@ export async function toggleRestDay(day: DayKey): Promise<void> {
   if (set.has(day)) set.delete(day);
   else set.add(day);
   await db.settings.update('main', { restDates: [...set].sort() });
+}
+
+// ---------- Objectifs ----------
+
+export function newGoal(p: Partial<Goal> = {}): Goal {
+  const now = Date.now();
+  return {
+    id: uid(),
+    title: '',
+    color: '#2f6fed',
+    startDate: todayKey(),
+    progressMode: 'steps',
+    milestones: [],
+    habitIds: [],
+    status: 'active',
+    order: now,
+    createdAt: now,
+    updatedAt: now,
+    ...p,
+  };
+}
+
+/**
+ * Enregistre la progression du jour des objectifs indiqués (pour l'historique et le graphique).
+ * Un seul point par jour et par objectif : le dernier état de la journée.
+ */
+export async function recordGoalProgress(...goalIds: (string | undefined)[]): Promise<void> {
+  const ids = [...new Set(goalIds.filter((x): x is string => !!x))];
+  if (!ids.length) return;
+  const date = todayKey();
+  for (const id of ids) {
+    const g = await db.goals.get(id);
+    if (!g) continue;
+    const tasks = await db.tasks.where('goalId').equals(id).toArray();
+    await db.goalSnapshots.put({ id: `${id}:${date}`, goalId: id, date, progress: goalProgress(g, tasks).value });
+  }
+}
+
+export async function saveGoal(g: Goal): Promise<void> {
+  await db.goals.put({ ...g, title: g.title.trim(), updatedAt: Date.now() });
+  await recordGoalProgress(g.id);
+}
+
+export async function deleteGoal(id: string): Promise<void> {
+  await db.transaction('rw', [db.goals, db.goalSnapshots, db.tasks, db.xp], async () => {
+    await db.goals.delete(id);
+    await db.goalSnapshots.where('goalId').equals(id).delete();
+    await db.tasks.where('goalId').equals(id).modify({ goalId: undefined });
+    await db.xp.filter((e) => e.key.startsWith(`goal:${id}`) || e.key.startsWith(`milestone:${id}:`)).delete();
+  });
+}
+
+export async function toggleMilestone(goal: Goal, milestoneId: string): Promise<void> {
+  const g = await db.goals.get(goal.id);
+  if (!g) return;
+  let nowDone = false;
+  let title = '';
+  g.milestones = g.milestones.map((m) => {
+    if (m.id !== milestoneId) return m;
+    nowDone = !m.done;
+    title = m.title;
+    return { ...m, done: nowDone, doneAt: nowDone ? Date.now() : undefined };
+  });
+  await saveGoal(g);
+  const key = `milestone:${g.id}:${milestoneId}`;
+  if (nowDone) await grantXp(key, todayKey(), XP.milestone, `${g.title} — ${title}`);
+  else await revokeXp(key);
+}
+
+/** Atteint / abandonné / en cours. Atteindre un objectif rapporte un bonus non plafonné. */
+export async function setGoalStatus(goal: Goal, status: Goal['status']): Promise<void> {
+  const g = await db.goals.get(goal.id);
+  if (!g) return;
+  g.status = status;
+  g.achievedAt = status === 'achieved' ? Date.now() : undefined;
+  await saveGoal(g);
+  if (status === 'achieved') await grantXp(`goal:${g.id}`, todayKey(), XP.goal, `Objectif atteint : ${g.title}`, true);
+  else await revokeXp(`goal:${g.id}`);
 }

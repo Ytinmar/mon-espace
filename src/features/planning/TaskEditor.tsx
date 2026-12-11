@@ -1,7 +1,7 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { deleteTask, postponeTask, saveTask, setTaskAbandoned, uid } from '../../data/actions';
-import { useCategories } from '../../data/hooks';
+import { useCategories, useGoals } from '../../data/hooks';
 import type { DayKey, Priority, Repeat, Task } from '../../data/types';
 import { addDays, formatLong, todayKey, weekday } from '../../domain/dates';
 import { occurrence } from '../../domain/tasks';
@@ -25,6 +25,8 @@ export function TaskEditor(props: { task: Task; isNew: boolean; day?: DayKey; on
   const [t, setT] = useState<Task>(props.task);
   const [newSub, setNewSub] = useState('');
   const categories = useCategories();
+  const goals = useGoals() ?? [];
+  const goalChoices = goals.filter((g) => g.status === 'active' || g.id === props.task.goalId);
   const toast = useToast();
   const set = (patch: Partial<Task>) => setT((prev) => ({ ...prev, ...patch }));
   const isEvent = t.kind === 'event';
@@ -37,6 +39,7 @@ export function TaskEditor(props: { task: Task; isNew: boolean; day?: DayKey; on
   async function save() {
     if (!valid) return;
     let task = { ...t };
+    if (task.kind === 'event') task.goalId = undefined;
     if (newSub.trim()) task.subtasks = [...task.subtasks, { id: uid(), title: newSub.trim(), done: false }];
     if (!task.date) task.repeat = undefined;
     if (task.repeat?.freq === 'weekly' && !task.repeat.byDay?.length && task.date)
@@ -250,6 +253,21 @@ export function TaskEditor(props: { task: Task; isNew: boolean; day?: DayKey; on
             ))}
           </div>
         </div>
+
+        {!isEvent && goalChoices.length > 0 && (
+          <div className="field">
+            <label htmlFor="task-goal">Objectif</label>
+            <select id="task-goal" className="select" style={{ maxWidth: 360 }} value={t.goalId ?? ''} onChange={(e) => set({ goalId: e.target.value || undefined })}>
+              <option value="">Aucun</option>
+              {goalChoices.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.title}
+                </option>
+              ))}
+            </select>
+            {t.goalId && t.repeat && <p className="small faint" style={{ marginTop: 4 }}>Une tâche récurrente reste liée mais ne compte pas dans le pourcentage.</p>}
+          </div>
+        )}
 
         {!isEvent && (
           <div className="field">

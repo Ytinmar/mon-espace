@@ -10,19 +10,20 @@ Elle s'installe sur l'écran d'accueil de l'iPad et de l'iPhone et fonctionne **
 - Pour passer des données d'un appareil à l'autre, fais **Réglages → Sauvegarder** sur le premier, puis **Réglages → Restaurer** sur le second (le fichier passe par AirDrop, Fichiers ou iCloud Drive).
 - ⚠️ **Supprimer l'icône de l'écran d'accueil efface les données.** Fais une sauvegarde régulièrement (l'application te le rappelle chaque semaine).
 
-## Ce que contient la version 0.1
+## Ce que contient la version 0.2
 
 | Module | Contenu |
 |---|---|
-| Aujourd'hui | Date, message d'accueil, progression du jour, tâches en retard, planning du jour, habitudes à faire, tâches flexibles, tâches à planifier, niveau et XP. Les blocs vides sont masqués automatiquement ; ordre et affichage réglables. |
+| Aujourd'hui | Date, message d'accueil, progression du jour, tâches en retard, planning du jour, habitudes à faire, tâches flexibles, tâches à planifier, objectifs en cours, niveau et XP. Les blocs vides sont masqués automatiquement ; ordre et affichage réglables. |
 | Planning | Vues jour / semaine / mois. Événements à horaire fixe et tâches flexibles dans le même planning. Sous-tâches, catégories, priorités, échéances, récurrences (quotidienne, hebdomadaire sur jours choisis, toutes les 2 semaines, mensuelle, date de fin). Placement d'une tâche flexible dans un créneau libre. Report, abandon. |
 | Habitudes | Validation simple ou objectif chiffré (ml, pages, minutes…), chaque jour / jours précis / X fois par semaine. Couleur, catégorie, description, historique sur 18 semaines modifiable, séries, taux de réussite 7/30/90 jours, archivage. Jours de repos. |
-| Gamification | XP et niveaux ; on ne perd jamais d'XP ; plafond quotidien. |
+| Objectifs | Trois façons de mesurer : par étapes (étapes + tâches liées), chiffré (ex. 4 / 12 livres) ou manuel (%). Date limite facultative avec indicateur de rythme (en avance, dans les temps, en retard), tâches et habitudes liées, graphique d'évolution, historique, objectifs atteints / mis de côté. |
+| Gamification | XP et niveaux ; on ne perd jamais d'XP ; plafond quotidien (les objectifs atteints donnent +100 XP hors plafond). |
 | Réglages | Thème clair / sombre / automatique, palettes et couleurs personnalisées, catégories, organisation du tableau de bord, horaires de la journée, sauvegarde et restauration. |
 
 Règles d'équité des habitudes : un jour non prévu ou un jour de repos n'est jamais un échec ; « 3 fois par semaine » est évalué à la semaine ; la journée et la semaine en cours ne sont jamais comptées comme ratées.
 
-**Pas encore développé** (prochaines étapes) : objectifs, projets et notes, statistiques approfondies, journal et bilans, mode concentration / Pomodoro, badges et défis.
+**Pas encore développé** (prochaines étapes) : projets et notes, statistiques approfondies, journal et bilans, mode concentration / Pomodoro, badges et défis.
 
 **Impossible dans une application web sur iPad** (limites d'Apple) : notifications de rappel programmées, widgets de l'écran d'accueil, accès au Calendrier et aux Rappels Apple.
 

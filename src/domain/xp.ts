@@ -11,6 +11,8 @@ export const XP = {
   task: (p: Priority) => 10 + p * 5,
   habit: 15,
   weeklyGoal: 30,
+  milestone: 20,
+  goal: 100, // bonus non plafonné : atteindre un objectif est rare
 };
 
 /** XP totale nécessaire pour atteindre le niveau `level` (niveau 1 = 0 XP). */

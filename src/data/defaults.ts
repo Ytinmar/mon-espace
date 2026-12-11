@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: 'habits', visible: true },
     { id: 'flexible', visible: true },
     { id: 'inbox', visible: true },
+    { id: 'goals', visible: true },
     { id: 'level', visible: true },
   ],
 };

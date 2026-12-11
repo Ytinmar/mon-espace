@@ -1,6 +1,7 @@
-import { CalendarDays, LayoutDashboard, Settings as SettingsIcon, Sparkles, type LucideIcon } from 'lucide-react';
+import { CalendarDays, LayoutDashboard, Settings as SettingsIcon, Sparkles, Target, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSettings } from './data/hooks';
+import { GoalsPage } from './features/goals/GoalsPage';
 import { HabitsPage } from './features/habits/HabitsPage';
 import { PlanningPage } from './features/planning/PlanningPage';
 import { TaskSheetsProvider } from './features/planning/TaskSheets';
@@ -10,12 +11,13 @@ import { applyTheme } from './theme/theme';
 import { ToastProvider } from './ui/components';
 import { UpdateBanner } from './ui/UpdateBanner';
 
-type Route = 'today' | 'planning' | 'habits' | 'settings';
+type Route = 'today' | 'planning' | 'habits' | 'goals' | 'settings';
 
 const NAV: { route: Route; label: string; short: string; icon: LucideIcon }[] = [
   { route: 'today', label: "Aujourd'hui", short: 'Accueil', icon: LayoutDashboard },
   { route: 'planning', label: 'Planning', short: 'Planning', icon: CalendarDays },
   { route: 'habits', label: 'Habitudes', short: 'Habitudes', icon: Sparkles },
+  { route: 'goals', label: 'Objectifs', short: 'Objectifs', icon: Target },
   { route: 'settings', label: 'Réglages', short: 'Réglages', icon: SettingsIcon },
 ];
 
@@ -58,17 +60,18 @@ export function App() {
               </span>
               <span>Mon espace</span>
             </div>
-            {NAV.slice(0, 3).map((n) => (
+            {NAV.slice(0, 4).map((n) => (
               <NavItem key={n.route} item={n} active={route === n.route} onClick={() => go(n.route)} />
             ))}
             <div className="nav-spacer" />
-            <NavItem item={NAV[3]} active={route === 'settings'} onClick={() => go('settings')} />
+            <NavItem item={NAV[4]} active={route === 'settings'} onClick={() => go('settings')} />
           </nav>
           <main className="main">
             <UpdateBanner />
             {route === 'today' && <TodayPage onNavigate={go} />}
             {route === 'planning' && <PlanningPage />}
             {route === 'habits' && <HabitsPage />}
+            {route === 'goals' && <GoalsPage />}
             {route === 'settings' && <SettingsPage />}
           </main>
         </div>

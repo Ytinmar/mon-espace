@@ -15,6 +15,7 @@ const BLOCK_LABELS: Record<DashboardBlockId, string> = {
   habits: 'Habitudes',
   flexible: "À faire aujourd'hui",
   inbox: 'À planifier',
+  goals: 'Objectifs en cours',
   level: 'Niveau et expérience',
 };
 

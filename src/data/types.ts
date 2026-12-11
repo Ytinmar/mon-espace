@@ -53,6 +53,7 @@ export interface Task {
   doneDates: DayKey[]; // tâches récurrentes : occurrences terminées
   skipDates: DayKey[]; // tâches récurrentes : occurrences abandonnées
   postponedCount: number;
+  goalId?: ID; // objectif auquel la tâche contribue
   createdAt: number;
   updatedAt: number;
 }
@@ -108,8 +109,56 @@ export interface Settings {
   dashboard: DashboardBlock[];
 }
 
-export type DashboardBlockId = 'progress' | 'overdue' | 'schedule' | 'habits' | 'flexible' | 'inbox' | 'level';
+export type DashboardBlockId = 'progress' | 'overdue' | 'schedule' | 'habits' | 'flexible' | 'inbox' | 'goals' | 'level';
 export interface DashboardBlock {
   id: DashboardBlockId;
   visible: boolean;
+}
+
+// ---------- Objectifs ----------
+
+export interface Milestone {
+  id: ID;
+  title: string;
+  done: boolean;
+  doneAt?: number;
+  dueDate?: DayKey;
+}
+
+/**
+ * Mode de calcul de la progression :
+ * - 'steps'   : étapes + tâches liées terminées ;
+ * - 'numeric' : valeur actuelle / valeur cible (ex. 4 / 12 livres) ;
+ * - 'manual'  : pourcentage saisi à la main.
+ */
+export type GoalProgressMode = 'steps' | 'numeric' | 'manual';
+
+export interface Goal {
+  id: ID;
+  title: string;
+  description?: string;
+  categoryId?: ID;
+  color: string;
+  startDate: DayKey;
+  deadline?: DayKey;
+  progressMode: GoalProgressMode;
+  target?: number;
+  current?: number;
+  unit?: string;
+  manualProgress?: number; // 0..100
+  milestones: Milestone[];
+  habitIds: ID[];
+  status: 'active' | 'achieved' | 'abandoned';
+  achievedAt?: number;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Progression d'un objectif enregistrée chaque jour où elle change (pour l'historique). */
+export interface GoalSnapshot {
+  id: string; // `${goalId}:${date}`
+  goalId: ID;
+  date: DayKey;
+  progress: number; // 0..1
 }

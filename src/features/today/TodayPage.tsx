@@ -1,14 +1,17 @@
-import { AlertCircle, CalendarDays, CloudDownload, Coffee, Inbox, Plus, Sparkles, Star } from 'lucide-react';
+import { AlertCircle, CalendarDays, CloudDownload, Coffee, Inbox, Plus, Sparkles, Star, Target } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { postponeTask, toggleRestDay, updateSettings } from '../../data/actions';
 import { exportBackup } from '../../data/backup';
-import { useHabits, useNowMinutes, useSettings, useTasks, useToday, useTotalXp, useXpOn } from '../../data/hooks';
-import type { DashboardBlockId } from '../../data/types';
+import { useGoals, useHabits, useNowMinutes, useSettings, useTasks, useToday, useTotalXp, useXpOn } from '../../data/hooks';
+import type { DashboardBlockId, Goal } from '../../data/types';
 import { formatLong, toMinutes } from '../../domain/dates';
 import { isDone, isRelevantToday, isWeekly, weekCount } from '../../domain/habits';
 import { inboxTasks, occurrencesOn, overdueTasks } from '../../domain/tasks';
 import { DAILY_XP_CAP, levelFromXp, levelTitle } from '../../domain/xp';
 import { Bar, Ring, useToast } from '../../ui/components';
+import { GoalDetail } from '../goals/GoalDetail';
+import { GoalEditor } from '../goals/GoalEditor';
+import { GoalCard, sortActive } from '../goals/GoalsPage';
 import { HabitControl } from '../habits/HabitControls';
 import { useLogsByHabit } from '../habits/HabitsPage';
 import { TaskRow } from '../planning/TaskRow';
@@ -37,6 +40,9 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
   const toast = useToast();
   const [nameDraft, setNameDraft] = useState('');
   const rest = useMemo(() => new Set(settings.restDates), [settings.restDates]);
+  const goals = useGoals();
+  const [goalOpen, setGoalOpen] = useState<string | null>(null);
+  const [goalEdit, setGoalEdit] = useState<Goal | null>(null);
 
   if (!tasks || !habits || !logs) return null;
 
@@ -54,7 +60,7 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
   const doneCount = tasksDone + habitsDone;
   const level = levelFromXp(totalXp);
   const isRest = rest.has(today);
-  const firstRun = tasks.length === 0 && habits.length === 0;
+  const firstRun = tasks.length === 0 && habits.length === 0 && (goals?.length ?? 0) === 0;
   const remainingTimed = timed.filter((o) => toMinutes(o.task.start!) + o.task.duration > now);
 
   const summaryParts: string[] = [];
@@ -238,6 +244,26 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
         </div>
       ) : null,
 
+    goals:
+      goals && sortActive(goals).length > 0 ? (
+        <div className="card">
+          <div className="card-head">
+            <h2 className="row" style={{ gap: 6 }}>
+              <Target size={18} /> Objectifs en cours
+            </h2>
+            <span className="count">{sortActive(goals).length}</span>
+          </div>
+          {sortActive(goals)
+            .slice(0, 3)
+            .map((g) => (
+              <GoalCard key={g.id} goal={g} compact onOpen={() => setGoalOpen(g.id)} />
+            ))}
+          {sortActive(goals).length > 3 && (
+            <button className="btn ghost small" onClick={() => props.onNavigate('goals')}>Voir les {sortActive(goals).length}</button>
+          )}
+        </div>
+      ) : null,
+
     level: (
       <div className="card level-card">
         <div className="level-badge">
@@ -339,6 +365,11 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
           </div>
         ))}
       </div>
+
+      {goalOpen && goals?.find((g) => g.id === goalOpen) && !goalEdit && (
+        <GoalDetail goal={goals.find((g) => g.id === goalOpen)!} onClose={() => setGoalOpen(null)} onEdit={() => setGoalEdit(goals.find((g) => g.id === goalOpen)!)} />
+      )}
+      {goalEdit && <GoalEditor key={goalEdit.id} goal={goalEdit} isNew={false} onClose={() => setGoalEdit(null)} onDeleted={() => setGoalOpen(null)} />}
     </div>
   );
 }
