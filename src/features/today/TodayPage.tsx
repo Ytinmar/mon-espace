@@ -2,7 +2,7 @@ import { AlertCircle, CalendarDays, CloudDownload, Coffee, Inbox, Plus, Sparkles
 import { useMemo, useState, type ReactNode } from 'react';
 import { postponeTask, toggleRestDay, updateSettings } from '../../data/actions';
 import { exportBackup } from '../../data/backup';
-import { useGoals, useHabits, useJournalEntry, useReviews, useXpEvents, useNowMinutes, useSettings, useTasks, useToday, useTotalXp, useXpOn } from '../../data/hooks';
+import { useGoals, useHabits, useProjects, useJournalEntry, useReviews, useXpEvents, useNowMinutes, useSettings, useTasks, useToday, useTotalXp, useXpOn } from '../../data/hooks';
 import type { DashboardBlockId, Goal } from '../../data/types';
 import { addDays, formatLong, fromKey, toMinutes, weekday } from '../../domain/dates';
 import { entryHasWriting, linesOf, periodTitle, suggestedPeriods } from '../../domain/journal';
@@ -13,6 +13,7 @@ import { Bar, Ring, useToast } from '../../ui/components';
 import { GoalDetail } from '../goals/GoalDetail';
 import { GoalEditor } from '../goals/GoalEditor';
 import { GoalCard, sortActive } from '../goals/GoalsPage';
+import { HomeProjects } from '../projects/HomeProjects';
 import { HabitControl } from '../habits/HabitControls';
 import { useLogsByHabit } from '../habits/HabitsPage';
 import { TaskRow } from '../planning/TaskRow';
@@ -42,6 +43,7 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
   const [nameDraft, setNameDraft] = useState('');
   const rest = useMemo(() => new Set(settings.restDates), [settings.restDates]);
   const goals = useGoals();
+  const projects = useProjects();
   const [goalOpen, setGoalOpen] = useState<string | null>(null);
   const [goalEdit, setGoalEdit] = useState<Goal | null>(null);
   const yesterdayEntry = useJournalEntry(addDays(today, -1));
@@ -65,7 +67,7 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
   const doneCount = tasksDone + habitsDone;
   const level = levelFromXp(totalXp);
   const isRest = rest.has(today);
-  const firstRun = tasks.length === 0 && habits.length === 0 && (goals?.length ?? 0) === 0 && !yesterdayEntry && !todayEntry;
+  const firstRun = tasks.length === 0 && habits.length === 0 && (goals?.length ?? 0) === 0 && !projects?.length && !yesterdayEntry && !todayEntry;
   const remainingTimed = timed.filter((o) => toMinutes(o.task.start!) + o.task.duration > now);
 
   const summaryParts: string[] = [];
@@ -335,6 +337,8 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
           )}
         </div>
       ) : null,
+
+    projects: projects?.some((p) => p.status === 'active') ? <HomeProjects tasks={tasks} /> : null,
 
     level: (
       <div className="card level-card">

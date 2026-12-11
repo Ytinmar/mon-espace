@@ -1,13 +1,14 @@
 // Toutes les écritures passent par ce fichier : l'interface n'accède jamais directement à la base.
 import { db } from './db';
 import { DEFAULT_SETTINGS, defaultCategories } from './defaults';
-import type { Category, DayKey, FocusOptions, FocusPreset, FocusSession, Goal, Habit, JournalEntry, Review, Settings, Task } from './types';
+import type { Category, DayKey, FocusOptions, FocusPreset, FocusSession, Folder, Goal, Habit, JournalEntry, Note, Project, Review, Settings, Task } from './types';
 import { startOfWeek, todayKey } from '../domain/dates';
 import { XP, capped } from '../domain/xp';
 import { isDone, isWeekly, logMap, weekCount } from '../domain/habits';
 import { goalProgress } from '../domain/goals';
 import { entryHasWriting, isEntryEmpty, isReviewEmpty } from '../domain/journal';
 import * as F from '../domain/focus';
+import { renameLinks } from '../domain/notes';
 
 export const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -67,10 +68,11 @@ export async function saveCategory(c: Partial<Category> & { name: string; color:
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  await db.transaction('rw', db.categories, db.tasks, db.habits, async () => {
+  await db.transaction('rw', db.categories, db.tasks, db.habits, db.projects, async () => {
     await db.categories.delete(id);
     await db.tasks.where('categoryId').equals(id).modify({ categoryId: undefined });
     await db.habits.filter((h) => h.categoryId === id).modify({ categoryId: undefined });
+    await db.projects.filter((p) => p.categoryId === id).modify({ categoryId: undefined });
   });
 }
 
@@ -276,10 +278,12 @@ export async function saveGoal(g: Goal): Promise<void> {
 }
 
 export async function deleteGoal(id: string): Promise<void> {
-  await db.transaction('rw', [db.goals, db.goalSnapshots, db.tasks, db.xp], async () => {
+  await db.transaction('rw', [db.goals, db.goalSnapshots, db.tasks, db.xp, db.projects, db.notes], async () => {
     await db.goals.delete(id);
     await db.goalSnapshots.where('goalId').equals(id).delete();
     await db.tasks.where('goalId').equals(id).modify({ goalId: undefined });
+    await db.projects.where('goalId').equals(id).modify({ goalId: undefined });
+    await db.notes.where('goalId').equals(id).modify({ goalId: undefined });
     await db.xp.filter((e) => e.key.startsWith(`goal:${id}`) || e.key.startsWith(`milestone:${id}:`)).delete();
   });
 }
@@ -346,7 +350,13 @@ async function focusContext() {
   const preset = s.focusPresets.find((p) => p.id === s.focusPresetId) ?? s.focusPresets[0] ?? DEFAULT_SETTINGS.focusPresets[0];
   const timer = s.focusTimer ?? F.idleTimer(preset);
   const task = timer.taskId ? await db.tasks.get(timer.taskId) : undefined;
-  return { s, preset, timer, task: task ? { title: task.title, categoryId: task.categoryId } : undefined };
+  const project = !task && timer.projectId ? await db.projects.get(timer.projectId) : undefined;
+  const target = task
+    ? { title: task.title, categoryId: task.categoryId, projectId: task.projectId }
+    : project
+      ? { title: project.title, categoryId: project.categoryId, projectId: project.id }
+      : undefined;
+  return { s, preset, timer, task: target };
 }
 
 async function recordFocusSession(session?: FocusSession) {
@@ -366,7 +376,7 @@ export async function focusPause(): Promise<void> {
 }
 
 export async function focusSkip(): Promise<void> {
-  await db.transaction('rw', db.settings, db.tasks, db.focus, db.xp, async () => {
+  await db.transaction('rw', db.settings, db.tasks, db.projects, db.focus, db.xp, async () => {
     const { timer, preset, task } = await focusContext();
     const r = F.skip(timer, preset, Date.now(), task);
     await db.settings.update('main', { focusTimer: r.timer });
@@ -376,10 +386,10 @@ export async function focusSkip(): Promise<void> {
 
 /** Arrête tout ; renvoie la séance gardée (si ≥ 1 min de concentration). */
 export async function focusStop(): Promise<FocusSession | undefined> {
-  return db.transaction('rw', db.settings, db.tasks, db.focus, db.xp, async () => {
+  return db.transaction('rw', db.settings, db.tasks, db.projects, db.focus, db.xp, async () => {
     const { timer, preset, task } = await focusContext();
     const r = F.stop(timer, Date.now(), task);
-    await db.settings.update('main', { focusTimer: F.idleTimer(preset, 'work', 0, timer.taskId) });
+    await db.settings.update('main', { focusTimer: F.idleTimer(preset, 'work', 0, timer.taskId, timer.projectId) });
     await recordFocusSession(r.session);
     return r.session;
   });
@@ -390,7 +400,7 @@ export async function focusStop(): Promise<FocusSession | undefined> {
  * la vérification et l'écriture se font dans une même transaction.
  */
 export async function focusCompleteIfDue(): Promise<{ finished: F.Step['timer']['phase']; next: F.Step['timer'] } | null> {
-  return db.transaction('rw', db.settings, db.tasks, db.focus, db.xp, async () => {
+  return db.transaction('rw', db.settings, db.tasks, db.projects, db.focus, db.xp, async () => {
     const { s, timer, preset, task } = await focusContext();
     if (!s.focusTimer || !timer.running || !timer.endAt || timer.endAt > Date.now()) return null;
     const r = F.complete(timer, preset, Date.now(), s.focusOptions.autoStart, task);
@@ -400,9 +410,10 @@ export async function focusCompleteIfDue(): Promise<{ finished: F.Step['timer'][
   });
 }
 
-export async function focusSetTask(taskId: string | undefined): Promise<void> {
+/** Ce sur quoi porte la séance : une tâche, ou un projet sans tâche précise. */
+export async function focusSetTask(taskId: string | undefined, projectId?: string): Promise<void> {
   const { timer } = await focusContext();
-  await db.settings.update('main', { focusTimer: { ...timer, taskId } });
+  await db.settings.update('main', { focusTimer: { ...timer, taskId, projectId: taskId ? undefined : projectId } });
 }
 
 /** Changer de préréglage (seulement à l'arrêt) : la série repart de zéro. */
@@ -410,7 +421,7 @@ export async function focusSetPreset(id: string): Promise<void> {
   const s = await db.settings.get('main');
   const p = s?.focusPresets.find((x) => x.id === id);
   if (!s || !p || s.focusTimer?.running) return;
-  await db.settings.update('main', { focusPresetId: id, focusTimer: F.idleTimer(p, 'work', 0, s.focusTimer?.taskId) });
+  await db.settings.update('main', { focusPresetId: id, focusTimer: F.idleTimer(p, 'work', 0, s.focusTimer?.taskId, s.focusTimer?.projectId) });
 }
 
 export async function saveFocusPreset(p: FocusPreset): Promise<void> {
@@ -420,7 +431,7 @@ export async function saveFocusPreset(p: FocusPreset): Promise<void> {
   const presets = exists ? s.focusPresets.map((x) => (x.id === p.id ? p : x)) : [...s.focusPresets, p];
   const patch: Partial<Settings> = { focusPresets: presets, focusPresetId: p.id };
   // le minuteur à l'arrêt prend les nouvelles durées
-  if (!s.focusTimer?.running && !s.focusTimer?.phaseStartedAt) patch.focusTimer = F.idleTimer(p, s.focusTimer?.phase ?? 'work', s.focusTimer?.cycle ?? 0, s.focusTimer?.taskId);
+  if (!s.focusTimer?.running && !s.focusTimer?.phaseStartedAt) patch.focusTimer = F.idleTimer(p, s.focusTimer?.phase ?? 'work', s.focusTimer?.cycle ?? 0, s.focusTimer?.taskId, s.focusTimer?.projectId);
   await db.settings.update('main', patch);
 }
 
@@ -431,7 +442,7 @@ export async function deleteFocusPreset(id: string): Promise<void> {
   const patch: Partial<Settings> = { focusPresets: presets };
   if (s.focusPresetId === id) {
     patch.focusPresetId = presets[0].id;
-    if (!s.focusTimer?.running) patch.focusTimer = F.idleTimer(presets[0], 'work', 0, s.focusTimer?.taskId);
+    if (!s.focusTimer?.running) patch.focusTimer = F.idleTimer(presets[0], 'work', 0, s.focusTimer?.taskId, s.focusTimer?.projectId);
   }
   await db.settings.update('main', patch);
 }
@@ -444,4 +455,116 @@ export async function updateFocusOptions(patch: Partial<FocusOptions>): Promise<
 export async function deleteFocusSession(id: string): Promise<void> {
   await db.focus.delete(id);
   await revokeXp(`focus:${id}`);
+}
+
+// ---------- Projets ----------
+
+export function newProject(p: Partial<Project> = {}): Project {
+  const now = Date.now();
+  return {
+    id: uid(),
+    title: '',
+    description: '',
+    color: '#2f6fed',
+    status: 'active',
+    order: now,
+    createdAt: now,
+    updatedAt: now,
+    ...p,
+  };
+}
+
+export async function saveProject(p: Project): Promise<void> {
+  await db.projects.put({ ...p, title: p.title.trim(), updatedAt: Date.now() });
+}
+
+/** Crée un projet avec ses premières tâches (sans date : elles restent dans le projet). */
+export async function createProject(p: Project, taskTitles: string[] = []): Promise<void> {
+  await db.transaction('rw', db.projects, db.tasks, async () => {
+    await saveProject(p);
+    const now = Date.now();
+    const tasks = taskTitles
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .map((title, i) => newTask({ title, projectId: p.id, categoryId: p.categoryId, createdAt: now + i, updatedAt: now + i }));
+    if (tasks.length) await db.tasks.bulkPut(tasks);
+  });
+}
+
+export async function setProjectStatus(project: Project, status: Project['status']): Promise<void> {
+  const p = await db.projects.get(project.id);
+  if (!p) return;
+  await saveProject({ ...p, status, doneAt: status === 'done' ? Date.now() : undefined });
+  if (status === 'done') await grantXp(`project:${p.id}`, todayKey(), XP.project, `Projet terminé : ${p.title}`, true);
+  else await revokeXp(`project:${p.id}`);
+}
+
+/** Supprime le projet et ses tâches ; ses notes sont conservées (détachées du projet). */
+export async function deleteProject(id: string): Promise<void> {
+  const tasks = await db.tasks.where('projectId').equals(id).toArray();
+  await db.transaction('rw', [db.projects, db.tasks, db.notes, db.xp, db.settings], async () => {
+    await db.projects.delete(id);
+    await db.tasks.bulkDelete(tasks.map((t) => t.id));
+    await db.notes.where('projectId').equals(id).modify({ projectId: undefined });
+    const ids = new Set(tasks.map((t) => t.id));
+    await db.xp.filter((e) => e.key === `project:${id}` || (e.key.startsWith('task:') && ids.has(e.key.split(':')[1]))).delete();
+    // le minuteur ne doit plus viser ce projet ni une de ses tâches
+    const s = await db.settings.get('main');
+    const t = s?.focusTimer;
+    if (t && (t.projectId === id || (t.taskId && ids.has(t.taskId)))) await db.settings.update('main', { focusTimer: { ...t, taskId: undefined, projectId: undefined } });
+  });
+  await recordGoalProgress(...tasks.map((t) => t.goalId));
+}
+
+// ---------- Dossiers et notes ----------
+
+export async function saveFolder(f: Partial<Folder> & { name: string; color: string }): Promise<string> {
+  const now = Date.now();
+  if (f.id && (await db.folders.get(f.id))) {
+    await db.folders.update(f.id, { name: f.name.trim(), color: f.color, updatedAt: now });
+    return f.id;
+  }
+  const id = f.id ?? uid();
+  await db.folders.put({ id, name: f.name.trim(), color: f.color, order: now, createdAt: now, updatedAt: now });
+  return id;
+}
+
+/** Supprime le dossier ; ses notes restent, « sans dossier ». */
+export async function deleteFolder(id: string): Promise<void> {
+  await db.transaction('rw', db.folders, db.notes, async () => {
+    await db.folders.delete(id);
+    await db.notes.where('folderId').equals(id).modify({ folderId: undefined });
+  });
+}
+
+export function newNote(p: Partial<Note> = {}): Note {
+  const now = Date.now();
+  return { id: uid(), title: '', body: '', pinned: false, createdAt: now, updatedAt: now, ...p };
+}
+
+/** Enregistre la note ; `touch` = false pour ne pas changer la date de modification (ex. épingler). */
+export async function saveNote(n: Note, touch = true): Promise<void> {
+  await db.notes.put({ ...n, updatedAt: touch ? Date.now() : n.updatedAt });
+}
+
+export async function deleteNote(id: string): Promise<void> {
+  await db.notes.delete(id);
+}
+
+/** Après un changement de titre : les liens [[ancien titre]] des autres notes suivent. */
+export async function renameNoteLinks(noteId: string, oldTitle: string, newTitle: string): Promise<number> {
+  if (!oldTitle.trim() || !newTitle.trim() || oldTitle.trim() === newTitle.trim()) return 0;
+  let changed = 0;
+  await db.transaction('rw', db.notes, async () => {
+    const all = await db.notes.toArray();
+    for (const n of all) {
+      if (n.id === noteId) continue;
+      const body = renameLinks(n.body, oldTitle, newTitle);
+      if (body !== n.body) {
+        await db.notes.put({ ...n, body });
+        changed++;
+      }
+    }
+  });
+  return changed;
 }

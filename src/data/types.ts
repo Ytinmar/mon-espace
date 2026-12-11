@@ -54,6 +54,7 @@ export interface Task {
   skipDates: DayKey[]; // tâches récurrentes : occurrences abandonnées
   postponedCount: number;
   goalId?: ID; // objectif auquel la tâche contribue
+  projectId?: ID; // projet auquel la tâche appartient
   createdAt: number;
   updatedAt: number;
 }
@@ -114,7 +115,7 @@ export interface Settings {
   focusTimer?: FocusTimer; // minuteur en cours (absent = à l'arrêt)
 }
 
-export type DashboardBlockId = 'progress' | 'journal' | 'overdue' | 'schedule' | 'habits' | 'flexible' | 'inbox' | 'goals' | 'level';
+export type DashboardBlockId = 'progress' | 'journal' | 'overdue' | 'schedule' | 'habits' | 'flexible' | 'inbox' | 'goals' | 'projects' | 'level';
 export interface DashboardBlock {
   id: DashboardBlockId;
   visible: boolean;
@@ -260,6 +261,7 @@ export interface FocusTimer {
   runStartedAt?: number; // dernier démarrage / reprise
   focusedMs: number; // temps écoulé avant la dernière reprise
   taskId?: ID;
+  projectId?: ID; // projet choisi directement (sans tâche précise)
 }
 
 export interface FocusSession {
@@ -273,4 +275,51 @@ export interface FocusSession {
   taskId?: ID;
   taskTitle?: string;
   categoryId?: ID;
+  projectId?: ID;
+}
+
+// ---------- Projets et notes ----------
+
+export type ProjectStatus = 'active' | 'paused' | 'done';
+
+/** Un projet regroupe des tâches (avec sous-tâches, priorités, échéances) et des notes. */
+export interface Project {
+  id: ID;
+  title: string;
+  description: string;
+  color: string;
+  categoryId?: ID;
+  goalId?: ID; // objectif auquel le projet contribue
+  deadline?: DayKey;
+  status: ProjectStatus;
+  doneAt?: number;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Dossier de notes (un seul niveau, pour rester simple). */
+export interface Folder {
+  id: ID;
+  name: string;
+  color: string;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
+ * Note (page) en texte simple avec une mise en forme légère :
+ * titres (#), listes (-), cases à cocher (- [ ]), **gras**, *italique*, liens [[vers une autre note]].
+ */
+export interface Note {
+  id: ID;
+  title: string;
+  body: string;
+  folderId?: ID;
+  projectId?: ID;
+  goalId?: ID;
+  pinned: boolean;
+  createdAt: number;
+  updatedAt: number;
 }

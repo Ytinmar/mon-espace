@@ -19,9 +19,9 @@ export function phaseMs(preset: FocusPreset, phase: FocusPhase): number {
 }
 
 /** Minuteur prêt (à l'arrêt) pour une phase donnée. */
-export function idleTimer(preset: FocusPreset, phase: FocusPhase = 'work', cycle = 0, taskId?: string): FocusTimer {
+export function idleTimer(preset: FocusPreset, phase: FocusPhase = 'work', cycle = 0, taskId?: string, projectId?: string): FocusTimer {
   const d = phaseMs(preset, phase);
-  return { phase, cycle, presetId: preset.id, durationMs: d, running: false, remainingMs: d, focusedMs: 0, taskId };
+  return { phase, cycle, presetId: preset.id, durationMs: d, running: false, remainingMs: d, focusedMs: 0, taskId, projectId };
 }
 
 export function remainingMs(t: FocusTimer, now: number): number {
@@ -51,7 +51,7 @@ export function nextPhase(preset: FocusPreset, phase: FocusPhase, cycle: number)
   return done >= Math.max(1, preset.cycles) ? { phase: 'long', cycle: done } : { phase: 'short', cycle: done };
 }
 
-function sessionFrom(t: FocusTimer, end: number, focused: number, completed: boolean, task?: { title: string; categoryId?: string }): FocusSession {
+function sessionFrom(t: FocusTimer, end: number, focused: number, completed: boolean, task?: FocusTarget): FocusSession {
   const startTs = t.phaseStartedAt ?? end - focused;
   return {
     id: `${startTs}-${Math.random().toString(36).slice(2, 7)}`,
@@ -64,7 +64,15 @@ function sessionFrom(t: FocusTimer, end: number, focused: number, completed: boo
     taskId: t.taskId,
     taskTitle: task?.title,
     categoryId: task?.categoryId,
+    projectId: task?.projectId,
   };
+}
+
+/** Ce sur quoi porte la séance (tâche ou projet). */
+export interface FocusTarget {
+  title: string;
+  categoryId?: string;
+  projectId?: string;
 }
 
 export interface Step {
@@ -76,27 +84,27 @@ export interface Step {
  * Fin de phase (l'heure de fin est atteinte). Si elle est constatée en retard
  * (app fermée ou en arrière-plan), la phase suivante n'est pas lancée toute seule.
  */
-export function complete(t: FocusTimer, preset: FocusPreset, now: number, autoStart: boolean, task?: { title: string; categoryId?: string }): Step {
+export function complete(t: FocusTimer, preset: FocusPreset, now: number, autoStart: boolean, task?: FocusTarget): Step {
   const end = t.endAt ?? now;
   const focused = elapsedMs(t, end);
   const session = t.phase === 'work' ? sessionFrom(t, end, focused, true, task) : undefined;
   const n = nextPhase(preset, t.phase, t.cycle);
-  let next = idleTimer(preset, n.phase, n.cycle, t.taskId);
+  let next = idleTimer(preset, n.phase, n.cycle, t.taskId, t.projectId);
   const late = now - end > 5_000;
   if (autoStart && !late) next = start(next, end);
   return { timer: next, session };
 }
 
 /** Passer à la phase suivante ; une séance de concentration interrompue est gardée si elle a duré au moins 1 min. */
-export function skip(t: FocusTimer, preset: FocusPreset, now: number, task?: { title: string; categoryId?: string }): Step {
+export function skip(t: FocusTimer, preset: FocusPreset, now: number, task?: FocusTarget): Step {
   const focused = elapsedMs(t, now);
   const session = t.phase === 'work' && focused >= MIN_SESSION_MS ? sessionFrom(t, now, focused, false, task) : undefined;
   const n = nextPhase(preset, t.phase, t.cycle);
-  return { timer: idleTimer(preset, n.phase, n.cycle, t.taskId), session };
+  return { timer: idleTimer(preset, n.phase, n.cycle, t.taskId, t.projectId), session };
 }
 
 /** Tout arrêter : la série recommence à zéro. */
-export function stop(t: FocusTimer, now: number, task?: { title: string; categoryId?: string }): { session?: FocusSession } {
+export function stop(t: FocusTimer, now: number, task?: FocusTarget): { session?: FocusSession } {
   const focused = elapsedMs(t, now);
   return { session: t.phase === 'work' && focused >= MIN_SESSION_MS ? sessionFrom(t, now, focused, false, task) : undefined };
 }

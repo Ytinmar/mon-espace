@@ -14,11 +14,12 @@ import {
   uid,
   updateFocusOptions,
 } from '../../data/actions';
-import { useFocusSessions, useSettings, useTasks, useToday } from '../../data/hooks';
+import { useFocusSessions, useProjects, useSettings, useTasks, useToday } from '../../data/hooks';
 import type { FocusPreset, FocusSession, Task } from '../../data/types';
 import { addDays, formatDayMonth, formatShort, WEEKDAYS_ABBR, weekday } from '../../domain/dates';
 import { focusSummary, formatClock, formatMinutes, idleTimer, minutesByDay, PHASE_LABELS, remainingMs } from '../../domain/focus';
 import { inboxTasks, occurrencesOn, overdueTasks } from '../../domain/tasks';
+import { projectTasks, remainingTasks } from '../../domain/projects';
 import { ConfirmButton, Ring, Segmented, Sheet, useToast } from '../../ui/components';
 import { chime, unlockAudio } from '../../ui/sound';
 import { BarChart } from '../stats/Charts';
@@ -38,22 +39,34 @@ export function FocusPage() {
   const now = useTicker(t.running);
   const started = t.running || !!t.phaseStartedAt;
 
-  const choices = useMemo(() => {
-    if (!tasks) return [];
+  const projects = useProjects();
+  const { choices, groups } = useMemo(() => {
+    if (!tasks) return { choices: [], groups: [] };
     const seen = new Set<string>();
     const out: Task[] = [];
-    const add = (x: Task) => {
+    const add = (x: Task, list = out) => {
       if (x.kind !== 'task' || seen.has(x.id)) return;
       seen.add(x.id);
-      out.push(x);
+      list.push(x);
     };
     occurrencesOn(tasks, today).filter((o) => !o.done && !o.abandoned).forEach((o) => add(o.task));
-    overdueTasks(tasks, today).forEach(add);
-    inboxTasks(tasks).forEach(add);
+    overdueTasks(tasks, today).forEach((x) => add(x));
+    inboxTasks(tasks).forEach((x) => add(x));
     const cur = t.taskId ? tasks.find((x) => x.id === t.taskId) : undefined;
-    if (cur) add(cur);
-    return out;
-  }, [tasks, today, t.taskId]);
+    if (cur && !cur.projectId) add(cur);
+    // projets en cours : le projet entier, ou une de ses tâches restantes
+    const groups = (projects ?? [])
+      .filter((p) => p.status === 'active' || p.id === t.projectId || p.id === cur?.projectId)
+      .map((p) => {
+        const list: Task[] = [];
+        remainingTasks(projectTasks(tasks, p.id))
+          .filter((x) => !x.repeat)
+          .forEach((x) => add(x, list));
+        if (cur?.projectId === p.id) add(cur, list);
+        return { project: p, tasks: list };
+      });
+    return { choices: out, groups };
+  }, [tasks, today, t.taskId, t.projectId, projects]);
   const current = t.taskId ? tasks?.find((x) => x.id === t.taskId) : undefined;
   const currentDone = current ? (current.repeat ? current.doneDates.includes(today) : current.status === 'done') : false;
 
@@ -151,13 +164,31 @@ export function FocusPage() {
           <div className="field" style={{ marginTop: 18 }}>
             <label htmlFor="focus-task">Sur quoi travailles-tu ?</label>
             <div className="row" style={{ gap: 8 }}>
-              <select id="focus-task" className="select grow" value={t.taskId ?? ''} onChange={(e) => void focusSetTask(e.target.value || undefined)}>
+              <select
+                id="focus-task"
+                className="select grow"
+                value={t.taskId ?? (t.projectId ? `project:${t.projectId}` : '')}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  void (v.startsWith('project:') ? focusSetTask(undefined, v.slice(8)) : focusSetTask(v || undefined));
+                }}
+              >
                 <option value="">Rien de précis</option>
                 {choices.map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.title}
                     {x.date && x.date < today && !x.repeat ? ' (en retard)' : !x.date ? ' (à planifier)' : ''}
                   </option>
+                ))}
+                {groups.map((g) => (
+                  <optgroup key={g.project.id} label={`Projet : ${g.project.title}`}>
+                    <option value={`project:${g.project.id}`}>{g.project.title} (tout le projet)</option>
+                    {g.tasks.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.title}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
               {current && !currentDone && (

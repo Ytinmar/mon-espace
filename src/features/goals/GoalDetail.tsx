@@ -1,12 +1,15 @@
-import { AlertTriangle, CheckCircle2, Clock, Flame, Minus, Pencil, Plus, RotateCcw, Trophy, TrendingUp } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, FileText, Flame, FolderKanban, Minus, Pencil, Plus, RotateCcw, Trophy, TrendingUp } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { saveGoal, setGoalStatus, toggleMilestone, uid } from '../../data/actions';
-import { useCategoryMap, useGoalSnapshots, useHabits, useSettings, useTasks, useToday } from '../../data/hooks';
+import { useCategoryMap, useGoalSnapshots, useHabits, useNotes, useProjects, useSettings, useTasks, useToday } from '../../data/hooks';
 import type { Goal } from '../../data/types';
 import { formatDayMonth, formatLong, toKey } from '../../domain/dates';
 import { daysLeftLabel, goalPace, goalProgress, historySeries, type PaceStatus } from '../../domain/goals';
 import { completionRate, currentStreak, isWeekly } from '../../domain/habits';
 import { occurrence } from '../../domain/tasks';
+import { noteTitle } from '../../domain/notes';
+import { projectProgress, projectTasks, STATUS_LABELS } from '../../domain/projects';
+import { goTo, noteHash, projectHash } from '../projects/nav';
 import { Check, ConfirmButton, Ring, Sheet, useToast } from '../../ui/components';
 import { useLogsByHabit } from '../habits/HabitsPage';
 import { TaskRow } from '../planning/TaskRow';
@@ -41,6 +44,8 @@ export function GoalDetail(props: { goal: Goal; onClose: () => void; onEdit: () 
   const pace = goalPace(g, progress.value, today);
   const linked = tasks.filter((t) => t.goalId === g.id).sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || (a.date ?? '9') .localeCompare(b.date ?? '9'));
   const linkedHabits = habits.filter((h) => g.habitIds.includes(h.id));
+  const linkedProjects = (useProjects() ?? []).filter((p) => p.goalId === g.id);
+  const linkedNotes = (useNotes() ?? []).filter((n) => n.goalId === g.id && (n.title.trim() || n.body.trim()));
   const cat = g.categoryId ? cats.get(g.categoryId) : undefined;
   const series = historySeries(snapshots, progress.value, today);
   const chartEnd = g.deadline && g.deadline > today ? g.deadline : today;
@@ -246,6 +251,38 @@ export function GoalDetail(props: { goal: Goal; onClose: () => void; onEdit: () 
               );
             })}
           </div>
+        </>
+      )}
+
+      {(linkedProjects.length > 0 || linkedNotes.length > 0) && (
+        <>
+          <div className="section-title">Projets et notes liés</div>
+          <div className="list">
+            {linkedProjects.map((p) => {
+              const pr = projectProgress(projectTasks(tasks, p.id));
+              return (
+                <div key={p.id} className="list-item">
+                  <FolderKanban size={20} style={{ color: p.color, flex: 'none' }} />
+                  <div className="body" role="button" tabIndex={0} onClick={() => { props.onClose(); goTo(projectHash(p.id)); }}>
+                    <div className="title">{p.title}</div>
+                    <div className="meta">
+                      {p.status !== 'active' && <span>{STATUS_LABELS[p.status]}</span>}
+                      <span>{pr.total ? `${pr.done}/${pr.total} tâches · ${Math.round(pr.value * 100)} %` : 'Aucune tâche'}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            {linkedNotes.map((n) => (
+              <div key={n.id} className="list-item">
+                <FileText size={20} className="faint" style={{ flex: 'none' }} />
+                <div className="body" role="button" tabIndex={0} onClick={() => { props.onClose(); goTo(noteHash(n.id)); }}>
+                  <div className="title">{noteTitle(n)}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="small faint">Un projet lié ne change pas le pourcentage de l'objectif : il le détaille.</p>
         </>
       )}
 

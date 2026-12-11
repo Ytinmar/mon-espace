@@ -1,17 +1,19 @@
-import { CalendarClock, ListChecks, Repeat as RepeatIcon } from 'lucide-react';
+import { CalendarClock, FolderKanban, ListChecks, Repeat as RepeatIcon } from 'lucide-react';
 import { toggleTaskDone } from '../../data/actions';
-import { useCategoryMap } from '../../data/hooks';
+import { useCategoryMap, useProjects } from '../../data/hooks';
 import { formatDuration, fromMinutes, relativeLabel, todayKey, toMinutes } from '../../domain/dates';
 import type { Occurrence } from '../../domain/tasks';
 import { Check } from '../../ui/components';
 import { useTaskSheets } from './TaskSheets';
 
 /** Ligne de tâche ou d'événement, utilisée dans le tableau de bord et le planning. */
-export function TaskRow(props: { occ: Occurrence; showDate?: boolean; allowPlace?: boolean }) {
+export function TaskRow(props: { occ: Occurrence; showDate?: boolean; allowPlace?: boolean; hideProject?: boolean }) {
   const { task, day, done, abandoned } = props.occ;
   const cats = useCategoryMap();
   const sheets = useTaskSheets();
+  const projects = useProjects();
   const cat = task.categoryId ? cats.get(task.categoryId) : undefined;
+  const project = task.projectId && !props.hideProject ? projects?.find((p) => p.id === task.projectId) : undefined;
   const color = cat?.color;
   const isEvent = task.kind === 'event';
   const subDone = task.subtasks.filter((s) => s.done).length;
@@ -41,6 +43,11 @@ export function TaskRow(props: { occ: Occurrence; showDate?: boolean; allowPlace
             <span className="row" style={{ gap: 4 }}>
               <span className="dot" style={{ ['--c' as string]: cat.color }} />
               {cat.name}
+            </span>
+          )}
+          {project && (
+            <span className="row" style={{ gap: 3 }}>
+              <FolderKanban size={13} style={{ color: project.color }} /> {project.title}
             </span>
           )}
           {task.priority > 0 && !isEvent && <span className={`prio-${task.priority}`}>{'!'.repeat(task.priority)}</span>}

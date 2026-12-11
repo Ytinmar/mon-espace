@@ -1,4 +1,4 @@
-import { BarChart3, CalendarDays, Ellipsis, NotebookPen, Timer, LayoutDashboard, Settings as SettingsIcon, Sparkles, Target, type LucideIcon } from 'lucide-react';
+import { BarChart3, CalendarDays, Ellipsis, FolderKanban, NotebookPen, Timer, LayoutDashboard, Settings as SettingsIcon, Sparkles, Target, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSettings } from './data/hooks';
 import { FocusEngine, FocusPill } from './features/focus/FocusEngine';
@@ -7,6 +7,7 @@ import { GoalsPage } from './features/goals/GoalsPage';
 import { HabitsPage } from './features/habits/HabitsPage';
 import { JournalPage } from './features/journal/JournalPage';
 import { PlanningPage } from './features/planning/PlanningPage';
+import { ProjectsPage } from './features/projects/ProjectsPage';
 import { StatsPage } from './features/stats/StatsPage';
 import { TaskSheetsProvider } from './features/planning/TaskSheets';
 import { SettingsPage } from './features/settings/SettingsPage';
@@ -15,7 +16,7 @@ import { applyTheme } from './theme/theme';
 import { Sheet, ToastProvider } from './ui/components';
 import { UpdateBanner } from './ui/UpdateBanner';
 
-type Route = 'today' | 'planning' | 'habits' | 'goals' | 'stats' | 'journal' | 'focus' | 'settings';
+type Route = 'today' | 'planning' | 'habits' | 'goals' | 'projects' | 'stats' | 'journal' | 'focus' | 'settings';
 
 /** `phone` : présent dans la barre d'onglets de l'iPhone (les autres sont dans « Plus »). */
 const NAV: { route: Route; label: string; short: string; icon: LucideIcon; phone: boolean }[] = [
@@ -23,6 +24,7 @@ const NAV: { route: Route; label: string; short: string; icon: LucideIcon; phone
   { route: 'planning', label: 'Planning', short: 'Planning', icon: CalendarDays, phone: true },
   { route: 'habits', label: 'Habitudes', short: 'Habitudes', icon: Sparkles, phone: true },
   { route: 'goals', label: 'Objectifs', short: 'Objectifs', icon: Target, phone: false },
+  { route: 'projects', label: 'Projets et notes', short: 'Projets', icon: FolderKanban, phone: false },
   { route: 'focus', label: 'Concentration', short: 'Focus', icon: Timer, phone: true },
   { route: 'journal', label: 'Journal', short: 'Journal', icon: NotebookPen, phone: false },
   { route: 'stats', label: 'Statistiques', short: 'Stats', icon: BarChart3, phone: false },
@@ -70,11 +72,11 @@ export function App() {
               </span>
               <span>Mon espace</span>
             </div>
-            {NAV.slice(0, 7).map((n) => (
+            {NAV.filter((n) => n.route !== 'settings').map((n) => (
               <NavItem key={n.route} item={n} active={route === n.route} onClick={() => go(n.route)} className={n.phone ? '' : 'not-phone'} />
             ))}
             <div className="nav-spacer" />
-            <NavItem item={NAV[7]} active={route === 'settings'} onClick={() => go('settings')} className="not-phone" />
+            <NavItem item={NAV.find((n) => n.route === 'settings')!} active={route === 'settings'} onClick={() => go('settings')} className="not-phone" />
             <button className={`nav-item phone-only-flex ${!NAV.find((n) => n.route === route)?.phone ? 'active' : ''}`} onClick={() => setMore(true)}>
               <Ellipsis size={22} />
               <span className="label-short">Plus</span>
@@ -105,6 +107,7 @@ export function App() {
             {route === 'planning' && <PlanningPage />}
             {route === 'habits' && <HabitsPage />}
             {route === 'goals' && <GoalsPage />}
+            {route === 'projects' && <ProjectsPage />}
             {route === 'stats' && <StatsPage />}
             {route === 'journal' && <JournalPage />}
             {route === 'focus' && <FocusPage />}

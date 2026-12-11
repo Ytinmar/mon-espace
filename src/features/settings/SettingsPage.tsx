@@ -17,6 +17,7 @@ const BLOCK_LABELS: Record<DashboardBlockId, string> = {
   flexible: "À faire aujourd'hui",
   inbox: 'À planifier',
   goals: 'Objectifs en cours',
+  projects: 'Projets en cours',
   level: 'Niveau et expérience',
 };
 
@@ -321,6 +322,8 @@ function DataCard({ settings }: { settings: Settings }) {
           <ul className="muted" style={{ margin: 0, paddingLeft: 18 }}>
             <li>{pending.summary.counts.tasks ?? 0} tâches et événements</li>
             <li>{pending.summary.counts.habits ?? 0} habitudes ({pending.summary.counts.habitLogs ?? 0} validations)</li>
+            <li>{pending.summary.counts.goals ?? 0} objectifs, {pending.summary.counts.projects ?? 0} projets, {pending.summary.counts.notes ?? 0} notes</li>
+            <li>{pending.summary.counts.journal ?? 0} entrées de journal, {pending.summary.counts.focus ?? 0} séances de concentration</li>
             <li>{pending.summary.counts.categories ?? 0} catégories</li>
           </ul>
           <p className="small" style={{ marginTop: 12, color: 'var(--danger)' }}>

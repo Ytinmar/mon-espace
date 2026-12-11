@@ -68,9 +68,10 @@ export function overdueTasks(tasks: Task[], today: DayKey): Task[] {
     .sort((a, b) => (a.date! < b.date! ? -1 : 1));
 }
 
+/** Tâches sans date à planifier (celles d'un projet restent rangées dans leur projet). */
 export function inboxTasks(tasks: Task[]): Task[] {
   return tasks
-    .filter((t) => !t.date && t.status === 'todo')
+    .filter((t) => !t.date && t.status === 'todo' && !t.projectId)
     .sort((a, b) => b.priority - a.priority || a.createdAt - b.createdAt);
 }
 

@@ -1,7 +1,7 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { deleteTask, postponeTask, saveTask, setTaskAbandoned, uid } from '../../data/actions';
-import { useCategories, useGoals } from '../../data/hooks';
+import { useCategories, useGoals, useProjects } from '../../data/hooks';
 import type { DayKey, Priority, Repeat, Task } from '../../data/types';
 import { addDays, formatLong, todayKey, weekday } from '../../domain/dates';
 import { occurrence } from '../../domain/tasks';
@@ -27,6 +27,7 @@ export function TaskEditor(props: { task: Task; isNew: boolean; day?: DayKey; on
   const categories = useCategories();
   const goals = useGoals() ?? [];
   const goalChoices = goals.filter((g) => g.status === 'active' || g.id === props.task.goalId);
+  const projectChoices = (useProjects() ?? []).filter((p) => p.status !== 'done' || p.id === props.task.projectId);
   const toast = useToast();
   const set = (patch: Partial<Task>) => setT((prev) => ({ ...prev, ...patch }));
   const isEvent = t.kind === 'event';
@@ -253,6 +254,30 @@ export function TaskEditor(props: { task: Task; isNew: boolean; day?: DayKey; on
             ))}
           </div>
         </div>
+
+        {projectChoices.length > 0 && (
+          <div className="field">
+            <label htmlFor="task-project">Projet</label>
+            <select
+              id="task-project"
+              className="select"
+              style={{ maxWidth: 360 }}
+              value={t.projectId ?? ''}
+              onChange={(e) => {
+                const p = projectChoices.find((x) => x.id === e.target.value);
+                set({ projectId: p?.id, categoryId: t.categoryId ?? p?.categoryId });
+              }}
+            >
+              <option value="">Aucun</option>
+              {projectChoices.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+            {t.projectId && !t.date && !isEvent && <p className="small faint" style={{ marginTop: 4 }}>Sans date, la tâche reste rangée dans son projet (elle n'apparaît pas dans « À planifier »).</p>}
+          </div>
+        )}
 
         {!isEvent && goalChoices.length > 0 && (
           <div className="field">

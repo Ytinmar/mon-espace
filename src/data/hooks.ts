@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { db } from './db';
 import { DEFAULT_SETTINGS } from './defaults';
-import type { Category, Goal, GoalSnapshot, Habit, HabitLog, FocusSession, JournalEntry, Review, Settings, Task, XpEvent } from './types';
+import type { Category, Folder, Goal, GoalSnapshot, Habit, HabitLog, FocusSession, JournalEntry, Note, Project, Review, Settings, Task, XpEvent } from './types';
 import { todayKey } from '../domain/dates';
 
 // Hooks « vivants » : l'écran se met à jour automatiquement à chaque modification de la base.
@@ -109,4 +109,17 @@ export function useReviews(): Review[] | undefined {
 
 export function useFocusSessions(): FocusSession[] | undefined {
   return useLiveQuery(() => db.focus.orderBy('date').reverse().toArray(), []);
+}
+
+export function useProjects(): Project[] | undefined {
+  return useLiveQuery(() => db.projects.orderBy('order').toArray(), []);
+}
+
+export function useFolders(): Folder[] | undefined {
+  return useLiveQuery(() => db.folders.orderBy('order').toArray(), []);
+}
+
+/** Toutes les notes, de la plus récemment modifiée à la plus ancienne. */
+export function useNotes(): Note[] | undefined {
+  return useLiveQuery(() => db.notes.orderBy('updatedAt').reverse().toArray(), []);
 }
