@@ -1,0 +1,62 @@
+.jlayout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+@media (max-width: 1060px) { .jlayout { grid-template-columns: minmax(0, 1fr); } }
+.jside { display: flex; flex-direction: column; gap: 16px; }
+
+.jhead { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.jdate { font-size: 20px; font-weight: 650; }
+.jlabel { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
+.jlabel .faint { font-weight: 500; }
+.jsummary { background: var(--surface-2); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.jsummary .chip { background: var(--surface); }
+.jintent { margin-top: 12px; border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; }
+.jintent ul, .jlist { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; line-height: 1.4; }
+
+.jform { margin-top: 16px; display: flex; flex-direction: column; gap: 4px; }
+.jscales { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.jgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0 16px; }
+.jfield textarea { resize: none; overflow: hidden; line-height: 1.45; min-height: 0; }
+.jfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 6px; min-height: 28px; }
+.save-status { font-size: 12px; color: var(--ink-3); }
+
+.scale { display: flex; gap: 6px; }
+.scale button {
+  flex: 1; min-height: 46px; border: 0; border-radius: 12px; background: var(--surface-2); color: var(--ink-3);
+  display: flex; align-items: center; justify-content: center; cursor: pointer; transition: background 0.15s, color 0.15s;
+}
+.scale-faces button.on { background: var(--accent-soft); color: var(--accent); }
+.scale-bars button { align-items: flex-end; padding-bottom: 10px; }
+.scale-bars button i { width: 8px; border-radius: 3px; background: currentColor; opacity: 0.45; }
+.scale-bars button.on { color: var(--accent); }
+.scale-bars button.on i { opacity: 1; }
+
+.jcal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.jcal-wd { font-size: 11px; color: var(--ink-3); padding-bottom: 2px; }
+.jcal-day {
+  position: relative; aspect-ratio: 1; border: 0; border-radius: 10px; background: transparent; font-size: 14px; cursor: pointer;
+  font-variant-numeric: tabular-nums; color: var(--ink);
+}
+.jcal-day:disabled { color: var(--ink-3); opacity: 0.45; cursor: default; }
+.jcal-day.has::after { content: ''; position: absolute; left: 50%; bottom: 4px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--accent); }
+.jcal-day.today { font-weight: 700; color: var(--accent); }
+.jcal-day.sel { background: var(--accent); color: var(--accent-ink); }
+.jcal-day.sel::after { background: var(--accent-ink); }
+
+.jsearch { display: flex; align-items: center; gap: 8px; }
+.jsearch .input { flex: 1; min-height: 40px; }
+.jentry {
+  display: flex; flex-direction: column; gap: 3px; text-align: left; width: 100%; border: 0; background: transparent;
+  padding: 10px 8px; border-radius: 12px; cursor: pointer; color: inherit; font: inherit;
+}
+.jentry + .jentry { border-top: 1px solid var(--line); border-radius: 0; }
+.jentry.sel { background: var(--accent-soft); border-radius: 12px; }
+.jexcerpt { font-size: 13px; color: var(--ink-2); line-height: 1.35; }
+
+.journal-page > .card, .review > .card { margin-bottom: 16px; }
+.rgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; margin-bottom: 8px; }
+.card.rtodo { display: flex; flex-direction: column; gap: 4px; min-height: 150px; }
+.card.rtodo.overdue { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.rrow { width: 100%; border: 0; background: transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.rrow .body { display: flex; flex-direction: column; }
+.rkind { font-size: 11px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 8px; flex: none; }
+.rtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.rtiles .stat-tile b { font-size: 22px; }

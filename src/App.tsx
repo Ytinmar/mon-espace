@@ -1,8 +1,9 @@
-import { BarChart3, CalendarDays, LayoutDashboard, Settings as SettingsIcon, Sparkles, Target, type LucideIcon } from 'lucide-react';
+import { BarChart3, CalendarDays, NotebookPen, LayoutDashboard, Settings as SettingsIcon, Sparkles, Target, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSettings } from './data/hooks';
 import { GoalsPage } from './features/goals/GoalsPage';
 import { HabitsPage } from './features/habits/HabitsPage';
+import { JournalPage } from './features/journal/JournalPage';
 import { PlanningPage } from './features/planning/PlanningPage';
 import { StatsPage } from './features/stats/StatsPage';
 import { TaskSheetsProvider } from './features/planning/TaskSheets';
@@ -12,7 +13,7 @@ import { applyTheme } from './theme/theme';
 import { ToastProvider } from './ui/components';
 import { UpdateBanner } from './ui/UpdateBanner';
 
-type Route = 'today' | 'planning' | 'habits' | 'goals' | 'stats' | 'settings';
+type Route = 'today' | 'planning' | 'habits' | 'goals' | 'stats' | 'journal' | 'settings';
 
 const NAV: { route: Route; label: string; short: string; icon: LucideIcon }[] = [
   { route: 'today', label: "Aujourd'hui", short: 'Accueil', icon: LayoutDashboard },
@@ -20,11 +21,13 @@ const NAV: { route: Route; label: string; short: string; icon: LucideIcon }[] = 
   { route: 'habits', label: 'Habitudes', short: 'Habitudes', icon: Sparkles },
   { route: 'goals', label: 'Objectifs', short: 'Objectifs', icon: Target },
   { route: 'stats', label: 'Statistiques', short: 'Stats', icon: BarChart3 },
+  { route: 'journal', label: 'Journal', short: 'Journal', icon: NotebookPen },
   { route: 'settings', label: 'Réglages', short: 'Réglages', icon: SettingsIcon },
 ];
 
 const readRoute = (): Route => {
-  const h = window.location.hash.replace('#', '');
+  // « #journal/bilans » → page journal (la suite précise la section)
+  const h = window.location.hash.replace('#', '').split('/')[0];
   return (NAV.some((n) => n.route === h) ? h : 'today') as Route;
 };
 
@@ -62,11 +65,11 @@ export function App() {
               </span>
               <span>Mon espace</span>
             </div>
-            {NAV.slice(0, 5).map((n) => (
+            {NAV.slice(0, 6).map((n) => (
               <NavItem key={n.route} item={n} active={route === n.route} onClick={() => go(n.route)} />
             ))}
             <div className="nav-spacer" />
-            <NavItem item={NAV[5]} active={route === 'settings'} onClick={() => go('settings')} />
+            <NavItem item={NAV[6]} active={route === 'settings'} onClick={() => go('settings')} className="nav-settings" />
           </nav>
           <main className="main">
             <UpdateBanner />
@@ -75,6 +78,7 @@ export function App() {
             {route === 'habits' && <HabitsPage />}
             {route === 'goals' && <GoalsPage />}
             {route === 'stats' && <StatsPage />}
+            {route === 'journal' && <JournalPage />}
             {route === 'settings' && <SettingsPage />}
           </main>
         </div>
@@ -83,12 +87,12 @@ export function App() {
   );
 }
 
-function NavItem({ item, active, onClick }: { item: (typeof NAV)[number]; active: boolean; onClick: () => void }) {
+function NavItem({ item, active, onClick, className }: { item: (typeof NAV)[number]; active: boolean; onClick: () => void; className?: string }) {
   const Icon = item.icon;
   return (
     <a
       href={`#${item.route}`}
-      className={`nav-item ${active ? 'active' : ''}`}
+      className={`nav-item ${active ? 'active' : ''} ${className ?? ''}`}
       aria-current={active ? 'page' : undefined}
       onClick={(e) => {
         e.preventDefault();

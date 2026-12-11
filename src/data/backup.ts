@@ -28,12 +28,20 @@ export async function exportBackup(): Promise<'shared' | 'downloaded' | 'cancell
   const data = await buildBackup();
   const name = `mon-espace-sauvegarde-${todayKey()}.json`;
   const file = new File([JSON.stringify(data, null, 1)], name, { type: 'application/json' });
+  const result = await saveFile(file, 'Sauvegarde Mon espace');
+  if (result !== 'cancelled') await markExported();
+  return result;
+}
 
+/**
+ * Enregistre un fichier : feuille de partage sur iPad/iPhone (« Enregistrer dans Fichiers »…),
+ * téléchargement classique ailleurs.
+ */
+export async function saveFile(file: File, title: string): Promise<'shared' | 'downloaded' | 'cancelled'> {
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.canShare?.({ files: [file] }) && isTouchDevice()) {
     try {
-      await nav.share({ files: [file], title: 'Sauvegarde Mon espace' });
-      await markExported();
+      await nav.share({ files: [file], title });
       return 'shared';
     } catch (e) {
       if ((e as DOMException).name === 'AbortError') return 'cancelled';
@@ -43,12 +51,11 @@ export async function exportBackup(): Promise<'shared' | 'downloaded' | 'cancell
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');
   a.href = url;
-  a.download = name;
+  a.download = file.name;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  await markExported();
   return 'downloaded';
 }
 

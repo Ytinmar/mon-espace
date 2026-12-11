@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { db } from './db';
 import { DEFAULT_SETTINGS } from './defaults';
-import type { Category, Goal, GoalSnapshot, Habit, HabitLog, Settings, Task, XpEvent } from './types';
+import type { Category, Goal, GoalSnapshot, Habit, HabitLog, JournalEntry, Review, Settings, Task, XpEvent } from './types';
 import { todayKey } from '../domain/dates';
 
 // Hooks « vivants » : l'écran se met à jour automatiquement à chaque modification de la base.
@@ -89,4 +89,20 @@ export function useGoals(): Goal[] | undefined {
 
 export function useGoalSnapshots(goalId: string): GoalSnapshot[] {
   return useLiveQuery(() => db.goalSnapshots.where('goalId').equals(goalId).sortBy('date'), [goalId], []);
+}
+
+/** Entrée de journal d'un jour : undefined = chargement, null = pas encore d'entrée. */
+export function useJournalEntry(date: string): JournalEntry | null | undefined {
+  // useLiveQuery renvoie l'ancien résultat le temps de charger le nouveau jour :
+  // on vérifie la date pour ne jamais afficher (ni réécrire) l'entrée d'un autre jour.
+  const r = useLiveQuery(async () => ({ date, entry: (await db.journal.get(date)) ?? null }), [date]);
+  return r && r.date === date ? r.entry : undefined;
+}
+
+export function useJournal(): JournalEntry[] | undefined {
+  return useLiveQuery(() => db.journal.orderBy('date').reverse().toArray(), []);
+}
+
+export function useReviews(): Review[] | undefined {
+  return useLiveQuery(() => db.reviews.orderBy('from').reverse().toArray(), []);
 }

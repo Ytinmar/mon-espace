@@ -1,10 +1,11 @@
-import { AlertCircle, CalendarDays, CloudDownload, Coffee, Inbox, Plus, Sparkles, Star, Target } from 'lucide-react';
+import { AlertCircle, CalendarDays, CloudDownload, Coffee, Inbox, Plus, Sparkles, Star, Target, Settings as SettingsIcon, NotebookPen, ClipboardList, Check as CheckIcon, Lightbulb } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { postponeTask, toggleRestDay, updateSettings } from '../../data/actions';
 import { exportBackup } from '../../data/backup';
-import { useGoals, useHabits, useNowMinutes, useSettings, useTasks, useToday, useTotalXp, useXpOn } from '../../data/hooks';
+import { useGoals, useHabits, useJournalEntry, useReviews, useXpEvents, useNowMinutes, useSettings, useTasks, useToday, useTotalXp, useXpOn } from '../../data/hooks';
 import type { DashboardBlockId, Goal } from '../../data/types';
-import { formatLong, toMinutes } from '../../domain/dates';
+import { addDays, formatLong, fromKey, toMinutes, weekday } from '../../domain/dates';
+import { entryHasWriting, linesOf, periodTitle, suggestedPeriods } from '../../domain/journal';
 import { isDone, isRelevantToday, isWeekly, weekCount } from '../../domain/habits';
 import { inboxTasks, occurrencesOn, overdueTasks } from '../../domain/tasks';
 import { DAILY_XP_CAP, levelFromXp, levelTitle } from '../../domain/xp';
@@ -43,6 +44,10 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
   const goals = useGoals();
   const [goalOpen, setGoalOpen] = useState<string | null>(null);
   const [goalEdit, setGoalEdit] = useState<Goal | null>(null);
+  const yesterdayEntry = useJournalEntry(addDays(today, -1));
+  const todayEntry = useJournalEntry(today);
+  const reviews = useReviews();
+  const xpEvents = useXpEvents();
 
   if (!tasks || !habits || !logs) return null;
 
@@ -60,7 +65,7 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
   const doneCount = tasksDone + habitsDone;
   const level = levelFromXp(totalXp);
   const isRest = rest.has(today);
-  const firstRun = tasks.length === 0 && habits.length === 0 && (goals?.length ?? 0) === 0;
+  const firstRun = tasks.length === 0 && habits.length === 0 && (goals?.length ?? 0) === 0 && !yesterdayEntry && !todayEntry;
   const remainingTimed = timed.filter((o) => toMinutes(o.task.start!) + o.task.duration > now);
 
   const summaryParts: string[] = [];
@@ -95,6 +100,73 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
           </div>
         </div>
       ) : null,
+
+    journal: (() => {
+      const intentions = yesterdayEntry ? linesOf(yesterdayEntry.intentions) : [];
+      const evening = now >= 18 * 60 && !(todayEntry && entryHasWriting(todayEntry));
+      // bilans de la période qui vient de se terminer : proposés en début de semaine / de mois
+      const pending =
+        reviews && xpEvents
+          ? suggestedPeriods(today, reviews, (f, t) => xpEvents.some((e) => e.date >= f && e.date <= t)).filter(
+              (p) => p.overdue && (p.kind === 'week' ? weekday(today) <= 2 : fromKey(today).getDate() <= 5),
+            )
+          : [];
+      if (!intentions.length && !evening && !pending.length) return null;
+      const planned = (line: string) => tasks.some((t) => t.date === today && t.title.trim().toLowerCase() === line.toLowerCase());
+      return (
+        <div className="card">
+          <div className="card-head">
+            <h2 className="row" style={{ gap: 6 }}>
+              <NotebookPen size={18} /> Journal
+            </h2>
+          </div>
+          {intentions.length > 0 && (
+            <>
+              <p className="small muted row" style={{ gap: 6, marginBottom: 6 }}>
+                <Lightbulb size={14} /> Tes intentions d'hier pour aujourd'hui
+              </p>
+              <div className="list">
+                {intentions.map((line, i) => (
+                  <div key={i} className="list-item">
+                    <div className="body">
+                      <div className="title">{line}</div>
+                    </div>
+                    {planned(line) ? (
+                      <span className="small muted row" style={{ gap: 4 }}>
+                        <CheckIcon size={15} /> Planifiée
+                      </span>
+                    ) : (
+                      <button className="btn small" onClick={() => sheets.create({ title: line, date: today })} aria-label={`Ajouter « ${line} » aux tâches du jour`}>
+                        <Plus size={15} /> Tâche
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+          {evening && (
+            <div className="row" style={{ justifyContent: 'space-between', gap: 10, marginTop: intentions.length ? 12 : 0, flexWrap: 'wrap' }}>
+              <span>Comment s'est passée ta journée ?</span>
+              <button className="btn primary small" onClick={() => props.onNavigate('journal')}>
+                <NotebookPen size={15} /> Écrire
+              </button>
+            </div>
+          )}
+          {pending.map((p) => (
+            <div key={p.kind + p.from} className="row" style={{ justifyContent: 'space-between', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
+              <span>
+                Le bilan {p.kind === 'week' ? 'de la semaine dernière' : 'du mois dernier'} t'attend
+                <span className="small faint"> · {periodTitle(p.kind, p.from, p.to)}</span>
+              </span>
+              <button className="btn small" onClick={() => props.onNavigate('journal/bilans')}>
+                <ClipboardList size={15} /> Faire le bilan
+              </button>
+            </div>
+          ))}
+        </div>
+      );
+    })(),
 
     overdue:
       overdue.length > 0 ? (
@@ -301,6 +373,9 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
           <p className="sub">{summary}</p>
         </div>
         <div className="fab-row">
+          <button className="icon-btn filled phone-only" aria-label="Réglages" onClick={() => props.onNavigate('settings')}>
+            <SettingsIcon size={19} />
+          </button>
           <button className="btn" onClick={() => props.onNavigate('planning')}>
             <CalendarDays size={18} /> Planning
           </button>

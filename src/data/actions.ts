@@ -1,11 +1,12 @@
 // Toutes les écritures passent par ce fichier : l'interface n'accède jamais directement à la base.
 import { db } from './db';
 import { DEFAULT_SETTINGS, defaultCategories } from './defaults';
-import type { Category, DayKey, Goal, Habit, Settings, Task } from './types';
+import type { Category, DayKey, Goal, Habit, JournalEntry, Review, Settings, Task } from './types';
 import { startOfWeek, todayKey } from '../domain/dates';
 import { XP, capped } from '../domain/xp';
 import { isDone, isWeekly, logMap, weekCount } from '../domain/habits';
 import { goalProgress } from '../domain/goals';
+import { entryHasWriting, isEntryEmpty, isReviewEmpty } from '../domain/journal';
 
 export const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -22,8 +23,14 @@ export async function ensureSetup(): Promise<void> {
     } else {
       // complète les réglages ajoutés par une version plus récente
       const merged: Settings = { ...DEFAULT_SETTINGS, ...s };
-      const ids = new Set(merged.dashboard.map((b) => b.id));
-      for (const b of DEFAULT_SETTINGS.dashboard) if (!ids.has(b.id)) merged.dashboard.push({ ...b });
+      // un nouveau bloc s'insère juste après celui qui le précède dans l'ordre par défaut
+      const list = [...merged.dashboard];
+      DEFAULT_SETTINGS.dashboard.forEach((b, i) => {
+        if (list.some((x) => x.id === b.id)) return;
+        const prev = i > 0 ? list.findIndex((x) => x.id === DEFAULT_SETTINGS.dashboard[i - 1].id) : -1;
+        list.splice(prev + 1, 0, { ...b });
+      });
+      merged.dashboard = list;
       await db.settings.put(merged);
     }
   });
@@ -302,4 +309,31 @@ export async function setGoalStatus(goal: Goal, status: Goal['status']): Promise
   await saveGoal(g);
   if (status === 'achieved') await grantXp(`goal:${g.id}`, todayKey(), XP.goal, `Objectif atteint : ${g.title}`, true);
   else await revokeXp(`goal:${g.id}`);
+}
+
+// ---------- Journal et bilans ----------
+
+/** Enregistre (ou supprime si vide) l'entrée du jour ; +XP dès qu'il y a quelques mots écrits. */
+export async function saveJournal(e: JournalEntry): Promise<void> {
+  const key = `journal:${e.date}`;
+  if (isEntryEmpty(e)) {
+    await db.journal.delete(e.id);
+    await revokeXp(key);
+    return;
+  }
+  await db.journal.put({ ...e, updatedAt: Date.now() });
+  if (entryHasWriting(e) && e.date <= todayKey()) await grantXp(key, todayKey(), XP.journal, 'Journal');
+  else await revokeXp(key);
+}
+
+export async function saveReview(r: Review): Promise<void> {
+  await db.reviews.put({ ...r, updatedAt: Date.now() });
+  const key = `review:${r.id}`;
+  if (isReviewEmpty(r)) await revokeXp(key);
+  else await grantXp(key, todayKey(), XP.review, 'Bilan');
+}
+
+export async function deleteReview(id: string): Promise<void> {
+  await db.reviews.delete(id);
+  await revokeXp(`review:${id}`);
 }

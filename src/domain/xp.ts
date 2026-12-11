@@ -13,6 +13,8 @@ export const XP = {
   weeklyGoal: 30,
   milestone: 20,
   goal: 100, // bonus non plafonné : atteindre un objectif est rare
+  journal: 10, // une entrée de journal par jour
+  review: 25, // un bilan hebdomadaire ou mensuel
 };
 
 /** XP totale nécessaire pour atteindre le niveau `level` (niveau 1 = 0 XP). */

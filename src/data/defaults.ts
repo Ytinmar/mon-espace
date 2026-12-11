@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS: Settings = {
   restDates: [],
   dashboard: [
     { id: 'progress', visible: true },
+    { id: 'journal', visible: true },
     { id: 'overdue', visible: true },
     { id: 'schedule', visible: true },
     { id: 'habits', visible: true },

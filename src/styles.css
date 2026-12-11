@@ -128,6 +128,7 @@ p { margin: 0; }
   }
   .nav-brand, .nav-spacer { display: none; }
   .nav-item { width: auto; flex: 1; min-height: 50px; padding: 4px 2px; }
+  .nav-item.nav-settings { display: none; } /* Réglages : bouton ⚙ en haut de l'accueil */
   .main { padding: calc(var(--safe-top) + 16px) calc(var(--safe-right) + 16px) 32px calc(var(--safe-left) + 16px); }
 }
 
@@ -304,3 +305,7 @@ p { margin: 0; }
   box-shadow: var(--shadow-lg); font-weight: 550; animation: rise 0.2s ease; max-width: calc(100% - 32px);
 }
 @media (max-width: 700px) { .toast { bottom: calc(88px + var(--safe-bottom)); } }
+
+/* Éléments visibles uniquement sur iPhone */
+.phone-only { display: none !important; }
+@media (max-width: 700px) { .phone-only { display: inline-flex !important; } }

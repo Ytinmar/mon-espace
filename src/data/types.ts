@@ -109,7 +109,7 @@ export interface Settings {
   dashboard: DashboardBlock[];
 }
 
-export type DashboardBlockId = 'progress' | 'overdue' | 'schedule' | 'habits' | 'flexible' | 'inbox' | 'goals' | 'level';
+export type DashboardBlockId = 'progress' | 'journal' | 'overdue' | 'schedule' | 'habits' | 'flexible' | 'inbox' | 'goals' | 'level';
 export interface DashboardBlock {
   id: DashboardBlockId;
   visible: boolean;
@@ -161,4 +161,58 @@ export interface GoalSnapshot {
   goalId: ID;
   date: DayKey;
   progress: number; // 0..1
+}
+
+// ---------- Journal et bilans ----------
+
+/** Une entrée de journal par jour (id = la date). Échelles humeur / énergie : 1 à 5. */
+export interface JournalEntry {
+  id: DayKey;
+  date: DayKey;
+  mood?: number;
+  energy?: number;
+  summary: string; // bilan de la journée
+  wins: string; // réussites (une par ligne)
+  difficulties: string; // difficultés (une par ligne)
+  intentions: string; // intentions pour le lendemain (une par ligne)
+  notes: string; // texte libre
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type ReviewKind = 'week' | 'month';
+
+/** Chiffres de la période, figés au moment du bilan (actualisables à la demande). */
+export interface ReviewSnapshot {
+  tasksDone: number;
+  planned: number;
+  plannedDone: number;
+  abandoned: number;
+  habitRate: number | null;
+  activeDays: number;
+  days: number;
+  xp: number;
+  milestones: number;
+  goalsAchieved: number;
+  habits: { name: string; color: string; rate: number | null; done: number; expected: number }[];
+  time: { name: string; color: string; minutes: number }[];
+  moodAvg: number | null;
+  energyAvg: number | null;
+  journalDays: number;
+  computedAt: number;
+}
+
+export interface Review {
+  id: string; // `${kind}:${from}`
+  kind: ReviewKind;
+  from: DayKey;
+  to: DayKey;
+  snapshot: ReviewSnapshot;
+  highlights: string; // ce qui a bien marché
+  challenges: string; // ce qui a été difficile
+  lessons: string; // ce que j'en retiens
+  priorities: string; // priorités pour la suite (une par ligne)
+  rating?: number; // 1 à 5
+  createdAt: number;
+  updatedAt: number;
 }

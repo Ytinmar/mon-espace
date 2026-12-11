@@ -10,6 +10,7 @@ import './settings.css';
 
 const BLOCK_LABELS: Record<DashboardBlockId, string> = {
   progress: 'Progression du jour',
+  journal: 'Journal : intentions et rappel du soir',
   overdue: 'Tâches en retard',
   schedule: 'Planning du jour',
   habits: 'Habitudes',
