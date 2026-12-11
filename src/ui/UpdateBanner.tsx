@@ -22,23 +22,32 @@ export function UpdateBanner() {
     };
     navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
 
-    navigator.serviceWorker
-      .register('./sw.js')
-      .then((reg) => {
-        if (reg.waiting && navigator.serviceWorker.controller) setWaiting(reg.waiting);
-        reg.addEventListener('updatefound', () => {
-          const sw = reg.installing;
-          sw?.addEventListener('statechange', () => {
-            if (sw.state === 'installed' && navigator.serviceWorker.controller) setWaiting(sw);
-          });
+    const watch = (reg: ServiceWorkerRegistration) => {
+      if (reg.waiting && navigator.serviceWorker.controller) setWaiting(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const sw = reg.installing;
+        sw?.addEventListener('statechange', () => {
+          if (sw.state === 'installed' && navigator.serviceWorker.controller) setWaiting(sw);
         });
-        // vérifie les mises à jour à chaque retour sur l'application
-        const check = () => document.visibilityState === 'visible' && reg.update().catch(() => {});
-        document.addEventListener('visibilitychange', check);
-      })
-      .catch(() => {
-        /* hors ligne ou navigateur sans support : l'app fonctionne quand même */
       });
+      // Cherche une nouvelle version au retour sur l'app ou au retour du réseau,
+      // jamais hors ligne (sinon iPadOS affiche « Désactivez le mode Avion »).
+      const check = () => {
+        if (document.visibilityState === 'visible' && navigator.onLine) reg.update().catch(() => {});
+      };
+      document.addEventListener('visibilitychange', check);
+      window.addEventListener('online', check);
+    };
+
+    if (navigator.onLine) {
+      navigator.serviceWorker.register('./sw.js').then(watch).catch(() => {});
+    } else {
+      // hors ligne : on reprend l'installation existante sans aucun accès réseau
+      navigator.serviceWorker.getRegistration().then((reg) => {
+        if (reg) watch(reg);
+        else window.addEventListener('online', () => navigator.serviceWorker.register('./sw.js').then(watch).catch(() => {}), { once: true });
+      });
+    }
     return () => navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
   }, []);
 
