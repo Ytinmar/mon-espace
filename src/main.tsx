@@ -3,30 +3,42 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { ensureSetup } from './data/actions';
 import { requestPersistence } from './data/backup';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 import './styles.css';
 
-const root = createRoot(document.getElementById('root')!);
+declare global {
+  interface Window {
+    __appStarted?: boolean;
+    __bootProblem?: (msg: string) => void;
+  }
+}
+
+function bootProblem(msg: string) {
+  if (window.__bootProblem) window.__bootProblem(msg);
+}
 
 ensureSetup()
   .then(() => {
-    root.render(
+    const el = document.getElementById('root')!;
+    el.innerHTML = '';
+    createRoot(el).render(
       <StrictMode>
-        <App />
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
       </StrictMode>,
     );
+    window.__appStarted = true;
+    try {
+      sessionStorage.removeItem('boot-retry');
+    } catch {
+      /* ignoré */
+    }
     // demande au système de ne pas effacer les données (accordé en général une fois l'app sur l'écran d'accueil)
     requestPersistence();
   })
   .catch((err) => {
     console.error(err);
-    root.render(
-      <div style={{ padding: 32, fontFamily: 'system-ui', maxWidth: 560 }}>
-        <h1 style={{ fontSize: 22 }}>Impossible d'ouvrir la base de données</h1>
-        <p>
-          Le stockage local semble indisponible (navigation privée ?). Ouvre l'application depuis l'écran d'accueil ou une fenêtre de
-          navigation normale.
-        </p>
-        <pre style={{ whiteSpace: 'pre-wrap', color: '#a33' }}>{String(err)}</pre>
-      </div>,
-    );
+    window.__appStarted = true; // évite le rechargement automatique en boucle
+    bootProblem(`Impossible d'ouvrir la base de données (${String((err as Error)?.message ?? err)}). Tes données ne sont pas effacées.`);
   });

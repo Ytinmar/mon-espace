@@ -20,14 +20,33 @@ const files = walk(dist)
 
 const hash = createHash('sha256');
 for (const f of files) hash.update(f).update(readFileSync(join(dist, f)));
+hash.update(readFileSync(new URL(import.meta.url))); // la logique du service worker compte aussi
 const version = hash.digest('hex').slice(0, 12);
 
 const sw = `// Généré automatiquement — ne pas modifier
 const CACHE = 'mon-espace-${version}';
 const FILES = ${JSON.stringify(['./', ...files.map((f) => './' + f)], null, 0)};
 
+// Installation : télécharge une version COMPLÈTE et COHÉRENTE de l'application.
+// - cache: 'reload' contourne le cache HTTP (sinon une ancienne page d'accueil peut être enregistrée) ;
+// - on vérifie que la page d'accueil référence bien les fichiers de cette version, sinon l'installation
+//   échoue et l'ancienne version reste en place (aucune page blanche possible).
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)));
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      await cache.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })));
+      const index = await (await cache.match('./index.html')).text();
+      const assets = FILES.filter((f) => /^\\.\\/assets\\/.+\\.(js|css)$/.test(f));
+      for (const a of assets) {
+        if (!index.includes(a.slice(2))) {
+          await caches.delete(CACHE);
+          throw new Error('Version incohérente : ' + a);
+        }
+      }
+      await self.skipWaiting();
+    })(),
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -36,10 +55,6 @@ self.addEventListener('activate', (event) => {
       .then((keys) => Promise.all(keys.filter((k) => k.startsWith('mon-espace-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
-});
-
-self.addEventListener('message', (event) => {
-  if (event.data === 'skipWaiting') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (event) => {

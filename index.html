@@ -21,7 +21,46 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Écran de démarrage : visible tant que l'application n'est pas chargée -->
+      <div id="boot" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-family:-apple-system,system-ui,sans-serif;color:#5d6470;text-align:center;padding:24px">
+        <div style="width:56px;height:56px;border-radius:16px;background:#2f6fed"></div>
+        <div style="font-weight:600;font-size:18px;color:inherit">Mon espace</div>
+        <div id="boot-msg" style="font-size:14px">Chargement…</div>
+        <div id="boot-actions" style="display:none;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:8px">
+          <button onclick="location.reload()" style="min-height:44px;padding:0 18px;border-radius:12px;border:0;background:#2f6fed;color:#fff;font:600 15px -apple-system,system-ui,sans-serif">Recharger</button>
+          <button onclick="__repair()" style="min-height:44px;padding:0 18px;border-radius:12px;border:0;background:#e4e6eb;color:#15181d;font:600 15px -apple-system,system-ui,sans-serif">Réparer (garde mes données)</button>
+        </div>
+      </div>
+    </div>
+    <script>
+      // Filet de sécurité : si l'application ne démarre pas, on recharge une fois automatiquement,
+      // puis on propose « Recharger » et « Réparer » (vide le cache de l'app, jamais les données).
+      window.__bootProblem = function (msg) {
+        var m = document.getElementById('boot-msg');
+        var a = document.getElementById('boot-actions');
+        if (m) m.textContent = msg;
+        if (a) a.style.display = 'flex';
+      };
+      window.__repair = function () {
+        if (!navigator.onLine) { window.__bootProblem('Connecte-toi à Internet pour réparer (le cache sera téléchargé à nouveau).'); return; }
+        var jobs = [];
+        if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+        if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+        Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+      };
+      setTimeout(function () {
+        if (window.__appStarted) return;
+        try {
+          if (!sessionStorage.getItem('boot-retry')) {
+            sessionStorage.setItem('boot-retry', '1');
+            location.reload();
+            return;
+          }
+        } catch (e) {}
+        window.__bootProblem("Le démarrage prend plus de temps que prévu. Tes données ne sont pas perdues.");
+      }, 7000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
