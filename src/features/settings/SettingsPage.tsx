@@ -18,6 +18,7 @@ const BLOCK_LABELS: Record<DashboardBlockId, string> = {
   inbox: 'À planifier',
   goals: 'Objectifs en cours',
   projects: 'Projets en cours',
+  challenges: 'Défis en cours',
   level: 'Niveau et expérience',
 };
 
@@ -324,7 +325,7 @@ function DataCard({ settings }: { settings: Settings }) {
             <li>{pending.summary.counts.habits ?? 0} habitudes ({pending.summary.counts.habitLogs ?? 0} validations)</li>
             <li>{pending.summary.counts.goals ?? 0} objectifs, {pending.summary.counts.projects ?? 0} projets, {pending.summary.counts.notes ?? 0} notes</li>
             <li>{pending.summary.counts.journal ?? 0} entrées de journal, {pending.summary.counts.focus ?? 0} séances de concentration</li>
-            <li>{pending.summary.counts.categories ?? 0} catégories</li>
+            <li>{pending.summary.counts.categories ?? 0} catégories, {pending.summary.counts.challenges ?? 0} défis</li>
           </ul>
           <p className="small" style={{ marginTop: 12, color: 'var(--danger)' }}>
             Toutes les données actuelles de cet appareil seront remplacées. Fais d'abord une sauvegarde si tu as un doute.

@@ -115,9 +115,11 @@ export interface Settings {
   focusPlant: string; // espèce de plante choisie pour les prochaines séances
   focusOptions: FocusOptions;
   focusTimer?: FocusTimer; // minuteur en cours (absent = à l'arrêt)
+  // Badges
+  badgesSeen?: string[]; // badges déjà annoncés (absent = pas encore initialisé)
 }
 
-export type DashboardBlockId = 'progress' | 'journal' | 'overdue' | 'schedule' | 'habits' | 'flexible' | 'inbox' | 'goals' | 'projects' | 'level';
+export type DashboardBlockId = 'progress' | 'journal' | 'overdue' | 'schedule' | 'habits' | 'flexible' | 'inbox' | 'goals' | 'projects' | 'challenges' | 'level';
 export interface DashboardBlock {
   id: DashboardBlockId;
   visible: boolean;
@@ -333,6 +335,35 @@ export interface Note {
   projectId?: ID;
   goalId?: ID;
   pinned: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+// ---------- Défis personnels ----------
+
+/**
+ * Ce que mesure un défi (toujours calculé à partir des données réelles, sauf « libre ») :
+ * - 'tasks'   : tâches terminées (éventuellement d'une catégorie) ;
+ * - 'focus'   : minutes de concentration ;
+ * - 'habit'   : jours où une habitude précise est réussie ;
+ * - 'perfect' : journées parfaites (toutes les habitudes prévues ce jour-là réussies) ;
+ * - 'journal' : jours écrits dans le journal ;
+ * - 'manual'  : défi libre, coché à la main chaque jour (ex. pas d'écran après 22 h).
+ */
+export type ChallengeKind = 'tasks' | 'focus' | 'habit' | 'perfect' | 'journal' | 'manual';
+
+export interface Challenge {
+  id: ID;
+  title: string;
+  kind: ChallengeKind;
+  habitId?: ID;
+  categoryId?: ID; // pour 'tasks' : seulement cette catégorie
+  target: number; // nombre (ou minutes pour 'focus')
+  start: DayKey;
+  end: DayKey; // inclus
+  checks: DayKey[]; // 'manual' : jours cochés
+  color: string;
+  abandoned: boolean;
   createdAt: number;
   updatedAt: number;
 }

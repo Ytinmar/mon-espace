@@ -1,0 +1,90 @@
+/* ============ Médailles ============ */
+.medal {
+  --m: #888;
+  position: relative; flex: none; display: inline-grid; place-items: center; border-radius: 50%; color: #fff;
+  background: radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--m) 45%, #fff) 0%, var(--m) 58%, color-mix(in srgb, var(--m) 78%, #000) 100%);
+  box-shadow: inset 0 0 0 2.5px color-mix(in srgb, #fff 38%, transparent), 0 2px 8px color-mix(in srgb, var(--m) 30%, transparent);
+}
+.medal svg { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.18)); }
+.medal.locked { background: var(--surface-2); color: var(--ink-3); box-shadow: inset 0 0 0 1.5px var(--line); }
+.medal.locked svg { filter: none; opacity: 0.7; }
+.medal-lock {
+  position: absolute; right: -2px; bottom: -2px; width: 40%; height: 40%; min-width: 16px; min-height: 16px;
+  display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--ink-3); box-shadow: 0 0 0 1.5px var(--line);
+}
+
+/* ============ Résumé ============ */
+.rw-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.rw-kpi { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; text-align: left; font: inherit; color: inherit; }
+button.rw-kpi { cursor: pointer; border: 0; }
+.rw-kpi b { font-family: var(--font-display); font-size: 24px; line-height: 1.15; }
+.rw-kpi b small { font-size: 15px; color: var(--ink-3); font-weight: 500; }
+.rw-section { font-size: 17px; font-weight: 650; margin: 22px 0 10px; }
+.rw-note { display: flex; gap: 6px; align-items: flex-start; margin-top: 16px; max-width: 760px; }
+.rw-note svg { flex: none; margin-top: 2px; }
+
+/* ============ Badges ============ */
+.rw-recent { display: flex; gap: 18px; overflow-x: auto; padding: 2px 2px 4px; }
+.rw-recent-item { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 96px; flex: none; text-align: center; }
+.rw-recent-name { font-size: 13px; font-weight: 600; line-height: 1.25; }
+.rw-recent-tier { font-size: 12px; font-weight: 600; line-height: 1.2; }
+.rw-tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.rw-track { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; text-align: left; font: inherit; color: inherit; border: 0; }
+button.rw-track { cursor: pointer; }
+button.rw-track:active { transform: scale(0.99); }
+.rw-track .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rw-track .title { font-weight: 650; }
+.rw-track.is-locked .title { color: var(--ink-2); }
+.grow-bar { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.grow-bar .bar { flex: 1; }
+.grow-bar span { white-space: nowrap; }
+.rw-pips { display: flex; gap: 4px; margin-top: 6px; }
+.rw-pips i { width: 14px; height: 4px; border-radius: 2px; background: var(--surface-2); }
+.rw-tier .body { cursor: default; }
+.rw-tier.is-locked .title { color: var(--ink-2); }
+
+/* ============ Défis ============ */
+.ch-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 12px; align-items: start; }
+.card .ch-list { grid-template-columns: 1fr; }
+.ch-card {
+  --c: var(--accent);
+  background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px;
+  border-left: 4px solid var(--c); display: flex; flex-direction: column; gap: 10px;
+}
+.card .ch-card { box-shadow: none; background: var(--surface-2); }
+.ch-card.compact { box-shadow: none; padding: 10px 0 10px 12px; border-radius: 0; background: transparent; border-bottom: 1px solid var(--line); }
+.ch-card.compact:last-child { border-bottom: 0; }
+.ch-card.state-missed, .ch-card.state-abandoned { --c: var(--ink-3); }
+.ch-top { display: flex; align-items: center; gap: 10px; }
+.ch-main { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; background: none; border: 0; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.ch-main .body { display: flex; flex-direction: column; min-width: 0; }
+.ch-main .title { font-weight: 600; }
+.ch-main .meta { color: var(--ink-2); font-size: 13px; }
+.ch-icon { width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); }
+.ch-state { flex: none; }
+.state-success .ch-state { background: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); }
+.ch-progress { display: flex; align-items: center; gap: 10px; }
+.ch-progress .bar { flex: 1; }
+.ch-progress span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ch-check {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--c);
+  background: transparent; color: var(--c); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.ch-check.on { background: var(--c); color: #fff; }
+.ch-strip { display: flex; flex-wrap: wrap; gap: 5px; }
+.ch-day { width: 18px; height: 18px; border-radius: 6px; border: 0; padding: 0; background: var(--surface-2); }
+.card .ch-day { background: var(--surface); }
+.ch-day.done { background: var(--c); }
+.ch-day.future { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line); }
+.ch-day.today { outline: 2px solid color-mix(in srgb, var(--c) 45%, transparent); outline-offset: 1px; }
+.ch-day:not(:disabled) { cursor: pointer; }
+.ch-actions { display: flex; justify-content: flex-end; gap: 4px; margin: -4px -8px -6px 0; }
+.ch-actions:empty { display: none; }
+.ch-summary { background: var(--surface-2); border-radius: 12px; padding: 12px 14px; font-size: 14px; color: var(--ink-2); }
+.tpl-item { width: 100%; background: none; border-left: 0; border-right: 0; border-top: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.tpl-item .body { display: flex; flex-direction: column; }
+.tpl-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+
+/* ============ Accueil ============ */
+.home-badge-line { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.link-reset { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }

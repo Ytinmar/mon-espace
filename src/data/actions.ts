@@ -1,8 +1,8 @@
 // Toutes les écritures passent par ce fichier : l'interface n'accède jamais directement à la base.
 import { db } from './db';
 import { DEFAULT_SETTINGS, defaultCategories } from './defaults';
-import type { Category, DayKey, FocusMode, FocusOptions, FocusPreset, FocusSession, Folder, Goal, Habit, JournalEntry, Note, Project, Review, Settings, Task } from './types';
-import { startOfWeek, todayKey } from '../domain/dates';
+import type { Category, Challenge, DayKey, FocusMode, FocusOptions, FocusPreset, FocusSession, Folder, Goal, Habit, JournalEntry, Note, Project, Review, Settings, Task } from './types';
+import { addDays, startOfWeek, todayKey } from '../domain/dates';
 import { XP, capped } from '../domain/xp';
 import { isDone, isWeekly, logMap, weekCount } from '../domain/habits';
 import { goalProgress } from '../domain/goals';
@@ -68,8 +68,9 @@ export async function saveCategory(c: Partial<Category> & { name: string; color:
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  await db.transaction('rw', db.categories, db.tasks, db.habits, db.projects, async () => {
+  await db.transaction('rw', [db.categories, db.tasks, db.habits, db.projects, db.challenges], async () => {
     await db.categories.delete(id);
+    await db.challenges.filter((c) => c.categoryId === id).modify({ categoryId: undefined });
     await db.tasks.where('categoryId').equals(id).modify({ categoryId: undefined });
     await db.habits.filter((h) => h.categoryId === id).modify({ categoryId: undefined });
     await db.projects.filter((p) => p.categoryId === id).modify({ categoryId: undefined });
@@ -199,10 +200,14 @@ export async function saveHabit(h: Habit): Promise<void> {
 }
 
 export async function deleteHabit(id: string): Promise<void> {
-  await db.transaction('rw', db.habits, db.habitLogs, db.xp, async () => {
+  await db.transaction('rw', [db.habits, db.habitLogs, db.xp, db.challenges], async () => {
     await db.habits.delete(id);
     await db.habitLogs.where('habitId').equals(id).delete();
     await db.xp.filter((e) => e.key.startsWith(`habit:${id}:`) || e.key.startsWith(`habitweek:${id}:`)).delete();
+    // les défis de cette habitude n'ont plus rien à mesurer
+    const linked = await db.challenges.filter((c) => c.habitId === id).toArray();
+    await db.challenges.bulkDelete(linked.map((c) => c.id));
+    await db.xp.bulkDelete(linked.map((c) => `challenge:${c.id}`));
   });
 }
 
@@ -598,4 +603,64 @@ export async function renameNoteLinks(noteId: string, oldTitle: string, newTitle
     }
   });
   return changed;
+}
+
+// ---------- Défis et badges ----------
+
+export function newChallenge(p: Partial<Challenge> = {}): Challenge {
+  const now = Date.now();
+  const start = todayKey();
+  return { id: uid(), title: '', kind: 'manual', target: 7, start, end: addDays(start, 6), checks: [], color: '#2f6fed', abandoned: false, createdAt: now, updatedAt: now, ...p };
+}
+
+export async function saveChallenge(c: Challenge): Promise<void> {
+  await db.challenges.put({ ...c, title: c.title.trim(), updatedAt: Date.now() });
+}
+
+export async function deleteChallenge(id: string): Promise<void> {
+  await db.transaction('rw', db.challenges, db.xp, async () => {
+    await db.challenges.delete(id);
+    await revokeXp(`challenge:${id}`);
+  });
+}
+
+export async function setChallengeAbandoned(c: Challenge, abandoned: boolean): Promise<void> {
+  await db.challenges.update(c.id, { abandoned, updatedAt: Date.now() });
+}
+
+/** Défi libre : coche ou décoche un jour. */
+export async function toggleChallengeDay(c: Challenge, day: DayKey): Promise<void> {
+  const cur = (await db.challenges.get(c.id)) ?? c;
+  const checks = cur.checks.includes(day) ? cur.checks.filter((d) => d !== day) : [...cur.checks, day].sort();
+  await db.challenges.update(c.id, { checks, updatedAt: Date.now() });
+}
+
+/**
+ * Accorde (ou retire) l'XP des défis selon leur état réel. Renvoie les défis qui viennent d'être réussis.
+ * L'XP d'un défi suit la règle habituelle : si ce qui l'a fait réussir est décoché, elle est retirée.
+ */
+export async function syncChallengeXp(results: { c: Challenge; reachedOn?: DayKey; xp: number }[]): Promise<Challenge[]> {
+  const fresh: Challenge[] = [];
+  await db.transaction('rw', db.xp, async () => {
+    for (const r of results) {
+      const key = `challenge:${r.c.id}`;
+      const has = await db.xp.get(key);
+      if (r.reachedOn && !has) {
+        await grantXp(key, r.reachedOn, r.xp, `Défi réussi : ${r.c.title}`, true);
+        fresh.push(r.c);
+      } else if (!r.reachedOn && has) await revokeXp(key);
+    }
+  });
+  return fresh;
+}
+
+export async function markBadgesSeen(ids: string[]): Promise<void> {
+  await db.transaction('rw', db.settings, async () => {
+    const s = await db.settings.get('main');
+    if (!s) return;
+    const seen = new Set(s.badgesSeen ?? []);
+    const before = seen.size;
+    ids.forEach((id) => seen.add(id));
+    if (seen.size !== before || !s.badgesSeen) await db.settings.update('main', { badgesSeen: [...seen] });
+  });
 }

@@ -17,6 +17,7 @@ export const XP = {
   review: 25, // un bilan hebdomadaire ou mensuel
   focus: 10, // une séance de concentration menée à son terme
   project: 50, // bonus non plafonné : un projet terminé
+  // défi réussi : voir challengeXp (5 XP par jour de durée, entre 10 et 100, non plafonné)
 };
 
 /** XP totale nécessaire pour atteindre le niveau `level` (niveau 1 = 0 XP). */

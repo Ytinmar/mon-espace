@@ -1,4 +1,4 @@
-import { BarChart3, CalendarDays, Ellipsis, FolderKanban, NotebookPen, Timer, LayoutDashboard, Settings as SettingsIcon, Sparkles, Target, type LucideIcon } from 'lucide-react';
+import { BarChart3, CalendarDays, Ellipsis, FolderKanban, NotebookPen, Timer, LayoutDashboard, Settings as SettingsIcon, Sparkles, Target, Trophy, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSettings } from './data/hooks';
 import { FocusEngine, FocusPill } from './features/focus/FocusEngine';
@@ -8,6 +8,8 @@ import { HabitsPage } from './features/habits/HabitsPage';
 import { JournalPage } from './features/journal/JournalPage';
 import { PlanningPage } from './features/planning/PlanningPage';
 import { ProjectsPage } from './features/projects/ProjectsPage';
+import { RewardsPage } from './features/rewards/RewardsPage';
+import { RewardsProvider } from './features/rewards/RewardsProvider';
 import { StatsPage } from './features/stats/StatsPage';
 import { TaskSheetsProvider } from './features/planning/TaskSheets';
 import { SettingsPage } from './features/settings/SettingsPage';
@@ -16,7 +18,7 @@ import { applyTheme } from './theme/theme';
 import { Sheet, ToastProvider } from './ui/components';
 import { UpdateBanner } from './ui/UpdateBanner';
 
-type Route = 'today' | 'planning' | 'habits' | 'goals' | 'projects' | 'stats' | 'journal' | 'focus' | 'settings';
+type Route = 'today' | 'planning' | 'habits' | 'goals' | 'projects' | 'stats' | 'journal' | 'focus' | 'rewards' | 'settings';
 
 /** `phone` : présent dans la barre d'onglets de l'iPhone (les autres sont dans « Plus »). */
 const NAV: { route: Route; label: string; short: string; icon: LucideIcon; phone: boolean }[] = [
@@ -28,6 +30,7 @@ const NAV: { route: Route; label: string; short: string; icon: LucideIcon; phone
   { route: 'focus', label: 'Concentration', short: 'Focus', icon: Timer, phone: true },
   { route: 'journal', label: 'Journal', short: 'Journal', icon: NotebookPen, phone: false },
   { route: 'stats', label: 'Statistiques', short: 'Stats', icon: BarChart3, phone: false },
+  { route: 'rewards', label: 'Badges et défis', short: 'Défis', icon: Trophy, phone: false },
   { route: 'settings', label: 'Réglages', short: 'Réglages', icon: SettingsIcon, phone: false },
 ];
 
@@ -63,6 +66,7 @@ export function App() {
 
   return (
     <ToastProvider>
+      <RewardsProvider>
       <TaskSheetsProvider>
         <div className="app">
           <nav className="nav" aria-label="Navigation principale">
@@ -111,12 +115,14 @@ export function App() {
             {route === 'stats' && <StatsPage />}
             {route === 'journal' && <JournalPage />}
             {route === 'focus' && <FocusPage />}
+            {route === 'rewards' && <RewardsPage />}
             {route === 'settings' && <SettingsPage />}
           </main>
           <FocusEngine />
           {route !== 'focus' && <FocusPill onOpen={() => go('focus')} />}
         </div>
       </TaskSheetsProvider>
+      </RewardsProvider>
     </ToastProvider>
   );
 }

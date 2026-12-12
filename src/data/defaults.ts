@@ -42,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: 'inbox', visible: true },
     { id: 'goals', visible: true },
     { id: 'projects', visible: true },
+    { id: 'challenges', visible: true },
     { id: 'level', visible: true },
   ],
   focusPresets: DEFAULT_FOCUS_PRESETS,

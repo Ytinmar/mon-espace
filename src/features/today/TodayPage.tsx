@@ -1,4 +1,4 @@
-import { AlertCircle, CalendarDays, CloudDownload, Coffee, Inbox, Plus, Sparkles, Star, Target, Settings as SettingsIcon, NotebookPen, ClipboardList, Check as CheckIcon, Lightbulb } from 'lucide-react';
+import { AlertCircle, Award, Flag, CalendarDays, CloudDownload, Coffee, Inbox, Plus, Sparkles, Star, Target, Settings as SettingsIcon, NotebookPen, ClipboardList, Check as CheckIcon, Lightbulb } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { postponeTask, toggleRestDay, updateSettings } from '../../data/actions';
 import { exportBackup } from '../../data/backup';
@@ -14,6 +14,11 @@ import { GoalDetail } from '../goals/GoalDetail';
 import { GoalEditor } from '../goals/GoalEditor';
 import { GoalCard, sortActive } from '../goals/GoalsPage';
 import { HomeProjects } from '../projects/HomeProjects';
+import { ChallengeCard } from '../rewards/ChallengeCard';
+import { ChallengeEditor } from '../rewards/ChallengeEditor';
+import { Medal } from '../rewards/Medal';
+import { useRewards } from '../rewards/RewardsProvider';
+import type { Challenge } from '../../data/types';
 import { HabitControl } from '../habits/HabitControls';
 import { useLogsByHabit } from '../habits/HabitsPage';
 import { TaskRow } from '../planning/TaskRow';
@@ -50,6 +55,8 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
   const todayEntry = useJournalEntry(today);
   const reviews = useReviews();
   const xpEvents = useXpEvents();
+  const rewards = useRewards();
+  const [chEdit, setChEdit] = useState<Challenge | null>(null);
 
   if (!tasks || !habits || !logs) return null;
 
@@ -340,6 +347,24 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
 
     projects: projects?.some((p) => p.status === 'active') ? <HomeProjects tasks={tasks} /> : null,
 
+    challenges: (() => {
+      const running = (rewards?.challenges ?? []).filter(({ c, p }) => p.state === 'active' || (p.state === 'success' && c.start <= today && today <= c.end));
+      if (!running.length) return null;
+      return (
+        <div className="card">
+          <div className="card-head">
+            <h2 className="row" style={{ gap: 6 }}>
+              <Flag size={18} /> Défis en cours
+            </h2>
+            <button className="btn ghost small" onClick={() => props.onNavigate('rewards')}>Tout voir</button>
+          </div>
+          {running.slice(0, 3).map(({ c, p }) => (
+            <ChallengeCard key={c.id} c={c} p={p} compact onOpen={() => setChEdit(c)} />
+          ))}
+        </div>
+      );
+    })(),
+
     level: (
       <div className="card level-card">
         <div className="level-badge">
@@ -358,6 +383,19 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
             {level.current} / {level.needed} XP vers le niveau {level.level + 1}
             {xpToday >= DAILY_XP_CAP ? ' · plafond du jour atteint' : ''}
           </p>
+          {rewards && (
+            <button className="home-badge-line link-reset" onClick={() => props.onNavigate('rewards/badges')}>
+              {rewards.badges.earned.slice(0, 4).map((e) => (
+                <Medal key={e.id} icon={e.icon} color={e.color} size={26} label={e.name} />
+              ))}
+              <span className="small muted row" style={{ gap: 4 }}>
+                {rewards.badges.earned.length ? null : <Award size={14} />}
+                {rewards.badges.earned.length
+                  ? `${rewards.badges.earned.length} badge${rewards.badges.earned.length > 1 ? 's' : ''} · voir`
+                  : 'Badges et défis'}
+              </span>
+            </button>
+          )}
         </div>
       </div>
     ),
@@ -449,6 +487,7 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
         <GoalDetail goal={goals.find((g) => g.id === goalOpen)!} onClose={() => setGoalOpen(null)} onEdit={() => setGoalEdit(goals.find((g) => g.id === goalOpen)!)} />
       )}
       {goalEdit && <GoalEditor key={goalEdit.id} goal={goalEdit} isNew={false} onClose={() => setGoalEdit(null)} onDeleted={() => setGoalOpen(null)} />}
+      {chEdit && <ChallengeEditor challenge={chEdit} onClose={() => setChEdit(null)} />}
     </div>
   );
 }

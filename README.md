@@ -10,7 +10,7 @@ Elle s'installe sur l'écran d'accueil de l'iPad et de l'iPhone et fonctionne **
 - Pour passer des données d'un appareil à l'autre, fais **Réglages → Sauvegarder** sur le premier, puis **Réglages → Restaurer** sur le second (le fichier passe par AirDrop, Fichiers ou iCloud Drive).
 - ⚠️ **Supprimer l'icône de l'écran d'accueil efface les données.** Fais une sauvegarde régulièrement (l'application te le rappelle chaque semaine).
 
-## Ce que contient la version 0.7
+## Ce que contient la version 0.8
 
 | Module | Contenu |
 |---|---|
@@ -22,14 +22,14 @@ Elle s'installe sur l'écran d'accueil de l'iPad et de l'iPhone et fonctionne **
 | Journal et bilans | Une entrée par jour : humeur, énergie, bilan, réussites, difficultés, intentions pour le lendemain (affichées le lendemain sur l'accueil, transformables en tâches), notes libres. « Ta journée en bref » d'après ce qui a été coché. Enregistrement automatique, calendrier des jours écrits, recherche, export Markdown. Bilans hebdomadaires et mensuels pré-remplis avec les chiffres réels de la période (figés au moment du bilan, actualisables), les réussites et difficultés notées dans le journal, et le rappel des priorités du bilan précédent. |
 | Concentration | Deux modes : **Minuteur** (Pomodoro : concentration / pause courte / pause longue, préréglages Classique 25/5/15, Court, Long et personnalisés) ou **Chronomètre** (le temps défile jusqu'à ce qu'on appuie sur « Terminer », arrêt automatique au bout de 4 h, XP à partir de 10 min). Une plante pousse pendant la séance (adulte à 25 min en chronomètre) et rejoint le **jardin** (jour / semaine / mois) ; 6 espèces à débloquer avec le temps cumulé (2 h, 5 h, 10 h, 20 h, 40 h). Option **Rester concentré** : quitter l'app plus de 10 s pendant une séance fait faner la plante (temps compté, sans XP). Ambiances sonores générées par l'app (pluie, vagues, bruit brun) avec volume, phrases d'encouragement. Tâche ou projet lié, enchaînement automatique facultatif, son de fin, écran gardé allumé, notification si l'app est ouverte en arrière-plan. Mini-minuteur visible sur les autres pages. Le minuteur reste exact même si l'app est fermée. Historique, 7 derniers jours, temps de concentration dans les statistiques, le journal et les bilans. +10 XP par tranche de 25 min. |
 | Projets et notes | Projets avec description, couleur, catégorie, date limite, état (en cours / en pause / terminé) et objectif lié. Leurs tâches gardent tout ce que permet le planning (sous-tâches, priorités, échéances, récurrences) ; sans date, elles restent rangées dans le projet. Avancement, prochaine tâche, temps de concentration, notes du projet, bloc « Projets en cours » sur l'accueil, +50 XP par projet terminé. Notes rangées en dossiers, épinglables, avec recherche, mise en forme simple (titres, listes, cases à cocher, gras, liens), liens entre notes `[[Titre]]` qui suivent les renommages, « Mentionnée dans », modèles (cours, fiche de révision, réunion…), export Markdown. |
-| Gamification | XP et niveaux ; on ne perd jamais d'XP ; plafond quotidien (les objectifs atteints donnent +100 XP hors plafond). |
+| Badges et défis | XP et niveaux ; on ne perd jamais d'XP ; plafond quotidien (objectifs atteints +100 XP, projets terminés +50 XP et défis réussis hors plafond). **Badges** en 12 collections à paliers (bronze, argent, or, platine, émeraude, saphir, améthyste) : tâches, habitudes, séries, concentration, jardin, journal, bilans, objectifs, projets, notes, jours actifs, niveau ; plus 6 badges spéciaux (semaine parfaite, touche-à-tout, grande séance, jardin complet, lève-tôt, retour après une pause). Tous calculés à partir de ce qui a réellement été fait, avec leur date d'obtention ; décocher ou supprimer retire le badge, comme l'XP ; les jours de repos ne cassent jamais une série. Annonce discrète de chaque nouveau badge. **Défis personnels** limités dans le temps (3 à 365 jours) : tâches (d'une catégorie ou toutes), temps de concentration, jours réussis d'une habitude (objectif proposé = jours réellement prévus), journées parfaites, jours de journal, ou défi libre coché à la main. Modèles prêts à l'emploi, progression et frise des jours, « encore possible » ou non, mettre de côté, relancer. Un défi réussi rapporte 5 XP par jour de durée (10 à 100 XP). Bloc « Défis en cours » sur l'accueil. |
 | Réglages | Thème clair / sombre / automatique, palettes et couleurs personnalisées, catégories, organisation du tableau de bord, horaires de la journée, sauvegarde et restauration. |
 
 Règles d'équité des habitudes : un jour non prévu ou un jour de repos n'est jamais un échec ; « 3 fois par semaine » est évalué à la semaine ; la journée et la semaine en cours ne sont jamais comptées comme ratées.
 
-**Pas encore développé** (prochaines étapes) : badges et défis.
+Les 8 modules prévus sont tous développés.
 
-Sur iPhone, la barre du bas affiche Accueil, Planning, Habitudes, Focus et **Plus** (Objectifs, Journal, Statistiques, Réglages).
+Sur iPhone, la barre du bas affiche Accueil, Planning, Habitudes, Focus et **Plus** (Objectifs, Projets et notes, Journal, Statistiques, Badges et défis, Réglages).
 
 **Impossible dans une application web sur iPad** (limites d'Apple) : notifications de rappel programmées, son à la fin du minuteur quand l'app est fermée, widgets de l'écran d'accueil, accès au Calendrier et aux Rappels Apple.
 
