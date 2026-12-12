@@ -201,14 +201,45 @@ export function ConfirmButton(props: { label: string; confirmLabel?: string; onC
 const ToastCtx = createContext<(msg: string) => void>(() => {});
 export const useToast = () => useContext(ToastCtx);
 
+// Mode silencieux (écran de concentration) : les messages sont gardés et affichés après la séance.
+let quiet = false;
+const held: string[] = [];
+const quietListeners = new Set<() => void>();
+export function setToastQuiet(on: boolean) {
+  if (quiet === on) return;
+  quiet = on;
+  quietListeners.forEach((f) => f());
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [msg, setMsg] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const show = useCallback((m: string) => {
+  const display = useCallback((m: string) => {
     setMsg(m);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setMsg(null), 2600);
   }, []);
+  const show = useCallback(
+    (m: string) => {
+      if (quiet) held.push(m);
+      else display(m);
+    },
+    [display],
+  );
+  useEffect(() => {
+    const onChange = () => {
+      if (quiet) {
+        window.clearTimeout(timer.current);
+        setMsg(null);
+        return;
+      }
+      // fin du silence : les messages gardés défilent, un par un
+      const list = held.splice(0);
+      list.forEach((m, i) => window.setTimeout(() => !quiet && display(m), i * 2800));
+    };
+    quietListeners.add(onChange);
+    return () => void quietListeners.delete(onChange);
+  }, [display]);
   return (
     <ToastCtx.Provider value={show}>
       {children}

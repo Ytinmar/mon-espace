@@ -26,7 +26,7 @@
 .sync-steps li > .btn { display: flex; width: fit-content; margin: 8px 0 6px; }
 .sync-steps li > span { display: block; margin-top: 4px; }
 .sync-steps li .field { width: 100%; margin-bottom: 8px; }
-.sync-steps code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; word-break: break-all; }
+.sync-steps code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; white-space: nowrap; }
 .sync-choices { display: grid; gap: 10px; }
 .sync-choice { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface-2); font: inherit; color: inherit; cursor: pointer; }
 .sync-choice:hover { border-color: var(--accent); }

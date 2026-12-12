@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { FocusPreset, FocusSession } from '../data/types';
-import { complete, elapsedMs, focusSummary, formatClock, idleTimer, minutesByDay, nextPhase, pause, remainingMs, skip, start, stop } from './focus';
+import type { FocusPreset, FocusSession, FocusTimer } from '../data/types';
+import { complete, dueAt, elapsedMs, extraMs, focusSummary, formatClock, idleTimer, minutesByDay, nextPhase, OVERTIME_MAX_MS, pause, remainingMs, skip, start, stop, takeBreak } from './focus';
 
 const P: FocusPreset = { id: 'p', name: 'Test', work: 25, short: 5, long: 15, cycles: 4 };
 const MIN = 60_000;
@@ -154,5 +154,50 @@ describe('rester concentré', () => {
   it('en pause ou pendant une pause : pas concerné', () => {
     expect(leftApp(pause(running(), T0 + MIN), T0 + 2 * MIN, T0 + 30 * MIN).withered).toBe(false);
     expect(leftApp(start(idleTimer(P, 'short'), T0), T0 + MIN, T0 + 30 * MIN).withered).toBe(false);
+  });
+});
+
+describe('temps en plus', () => {
+  const P45: FocusPreset = { ...P, work: 45 };
+  const go = (): FocusTimer => ({ ...start(idleTimer(P45, 'work', 0, 't1'), T0), overtime: true });
+  it("ne s'arrête pas au temps prévu : 46 min comptées", () => {
+    const t = go();
+    expect(dueAt(t)).toBe(T0 + 45 * MIN + OVERTIME_MAX_MS);
+    expect(remainingMs(t, T0 + 46 * MIN)).toBe(0);
+    expect(extraMs(t, T0 + 46 * MIN)).toBe(MIN);
+    const r = takeBreak(t, P45, T0 + 46 * MIN, { title: 'Réviser' });
+    expect(r.session).toMatchObject({ minutes: 46, plannedMin: 45, completed: true });
+    expect(r.timer).toMatchObject({ phase: 'short', running: true, endAt: T0 + 51 * MIN });
+  });
+  it('pause pendant le temps en plus : le compteur reprend où il était', () => {
+    let t = go();
+    t = pause(t, T0 + 50 * MIN);
+    expect(elapsedMs(t, T0 + 60 * MIN)).toBe(50 * MIN);
+    t = { ...start(t, T0 + 70 * MIN), overtime: true };
+    expect(extraMs(t, T0 + 72 * MIN)).toBe(7 * MIN);
+  });
+  it('arrêter pendant le temps en plus : séance complète ; avant le temps prévu : incomplète', () => {
+    expect(stop(go(), T0 + 50 * MIN).session).toMatchObject({ minutes: 50, completed: true });
+    expect(stop(go(), T0 + 30 * MIN).session).toMatchObject({ minutes: 30, completed: false });
+    expect(skip(go(), P45, T0 + 47 * MIN).session).toMatchObject({ minutes: 47, completed: true });
+  });
+  it('oubli : arrêt automatique 3 h après le temps prévu, sans lancer la pause', () => {
+    const t = go();
+    const r = complete(t, P45, dueAt(t)!, true);
+    expect(r.session).toMatchObject({ minutes: 45 + 180, completed: true });
+    expect(r.timer.running).toBe(false);
+  });
+  it("rester concentré : quitter l'app pendant le temps en plus arrête la séance au départ, sans faner", () => {
+    const r = leftApp(go(), T0 + 48 * MIN, T0 + 70 * MIN, undefined, P45);
+    expect(r).toMatchObject({ withered: false, ended: true });
+    expect(r.session).toMatchObject({ minutes: 48, completed: true });
+    expect(r.timer).toMatchObject({ phase: 'short', running: false });
+    // avant le temps prévu : la plante fane comme avant
+    expect(leftApp(go(), T0 + 20 * MIN, T0 + 40 * MIN, undefined, P45).withered).toBe(true);
+  });
+  it('sans temps en plus : comportement habituel', () => {
+    const t = start(idleTimer(P45), T0);
+    expect(dueAt(t)).toBe(T0 + 45 * MIN);
+    expect(elapsedMs(t, T0 + 50 * MIN)).toBe(45 * MIN);
   });
 });

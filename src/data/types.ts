@@ -253,6 +253,9 @@ export interface FocusOptions {
   plant: boolean; // afficher la plante qui pousse pendant la séance
   ambient: AmbientSound; // ambiance sonore pendant la concentration
   ambientVolume: number; // 0..1
+  overtime?: boolean; // le minuteur continue après le temps prévu (absent = oui)
+  immersive?: boolean; // écran de concentration plein écran, sans messages (absent = oui)
+  dnd?: boolean; // iPhone/iPad : lancer les raccourcis « Ne pas déranger »
 }
 
 /**
@@ -274,6 +277,7 @@ export interface FocusTimer {
   focusedMs: number; // temps écoulé avant la dernière reprise
   taskId?: ID;
   projectId?: ID; // projet choisi directement (sans tâche précise)
+  overtime?: boolean; // concentration : continue après le temps prévu, jusqu'à ce qu'on lance la pause
 }
 
 export interface FocusSession {

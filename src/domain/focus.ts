@@ -26,6 +26,26 @@ export const STRICT_GRACE_MS = 10_000;
 
 export const isChrono = (t: FocusTimer) => t.mode === 'chrono';
 
+// ---------- Temps en plus ----------
+/** Après le temps prévu, la séance peut continuer au plus 3 h (si on a oublié d'arrêter). */
+export const OVERTIME_MAX_MS = 3 * 60 * MIN;
+/** Séance de concentration qui continue après le temps prévu. */
+export const extendable = (t: FocusTimer) => !!t.overtime && t.phase === 'work' && !isChrono(t);
+/** Heure à laquelle la phase s'arrête vraiment (fin prévue, ou fin du temps en plus maximal). */
+export function dueAt(t: FocusTimer): number | undefined {
+  if (!t.running) return undefined;
+  if (extendable(t) && t.runStartedAt !== undefined) return t.runStartedAt + (t.durationMs + OVERTIME_MAX_MS - t.focusedMs);
+  return t.endAt;
+}
+/** Temps fait au-delà du temps prévu. */
+export function extraMs(t: FocusTimer, now: number): number {
+  return extendable(t) ? Math.max(0, elapsedMs(t, now) - t.durationMs) : 0;
+}
+/** Le temps prévu est atteint (la séance compte comme terminée). */
+export function targetReached(t: FocusTimer, now: number): boolean {
+  return t.phase === 'work' && !isChrono(t) && elapsedMs(t, now) >= t.durationMs - 1000;
+}
+
 /** Chronomètre prêt (à l'arrêt). */
 export function chronoTimer(taskId?: string, projectId?: string): FocusTimer {
   return { mode: 'chrono', phase: 'work', cycle: 0, presetId: 'chrono', durationMs: CHRONO_MAX_MS, running: false, remainingMs: CHRONO_MAX_MS, focusedMs: 0, taskId, projectId };
@@ -73,7 +93,7 @@ export function remainingMs(t: FocusTimer, now: number): number {
 
 /** Temps réellement écoulé dans la phase (pauses exclues). */
 export function elapsedMs(t: FocusTimer, now: number): number {
-  const run = t.running && t.runStartedAt ? Math.min(now, t.endAt ?? now) - t.runStartedAt : 0;
+  const run = t.running && t.runStartedAt ? Math.min(now, dueAt(t) ?? now) - t.runStartedAt : 0;
   return t.focusedMs + Math.max(0, run);
 }
 
@@ -131,14 +151,15 @@ export interface Step {
  * (app fermée ou en arrière-plan), la phase suivante n'est pas lancée toute seule.
  */
 export function complete(t: FocusTimer, preset: FocusPreset, now: number, autoStart: boolean, task?: FocusTarget): Step {
-  const end = t.endAt ?? now;
+  const end = dueAt(t) ?? now;
   const focused = elapsedMs(t, end);
   // chronomètre : arrêt automatique au bout de 4 h
   if (isChrono(t)) return { timer: chronoTimer(t.taskId, t.projectId), session: sessionFrom(t, end, focused, true, task) };
   const session = t.phase === 'work' ? sessionFrom(t, end, focused, true, task) : undefined;
   const n = nextPhase(preset, t.phase, t.cycle);
   let next = idleTimer(preset, n.phase, n.cycle, t.taskId, t.projectId);
-  const late = now - end > 5_000;
+  // fin du temps en plus maximal (oubli) : la pause n'est pas lancée toute seule
+  const late = now - end > 5_000 || extendable(t);
   if (autoStart && !late) next = start(next, end);
   return { timer: next, session };
 }
@@ -146,16 +167,23 @@ export function complete(t: FocusTimer, preset: FocusPreset, now: number, autoSt
 /** Passer à la phase suivante ; une séance de concentration interrompue est gardée si elle a duré au moins 1 min. */
 export function skip(t: FocusTimer, preset: FocusPreset, now: number, task?: FocusTarget): Step {
   const focused = elapsedMs(t, now);
-  const session = t.phase === 'work' && focused >= MIN_SESSION_MS ? sessionFrom(t, now, focused, false, task) : undefined;
+  // temps prévu atteint (temps en plus compris) : séance complète
+  const session = t.phase === 'work' && focused >= MIN_SESSION_MS ? sessionFrom(t, now, focused, targetReached(t, now), task) : undefined;
   const n = nextPhase(preset, t.phase, t.cycle);
   return { timer: idleTimer(preset, n.phase, n.cycle, t.taskId, t.projectId), session };
+}
+
+/** « Prendre ma pause » : la séance s'arrête maintenant (temps en plus compté) et la pause démarre. */
+export function takeBreak(t: FocusTimer, preset: FocusPreset, now: number, task?: FocusTarget): Step {
+  const r = skip(t, preset, now, task);
+  return { timer: t.phase === 'work' ? start(r.timer, now) : r.timer, session: r.session };
 }
 
 /** Tout arrêter : la série recommence à zéro. */
 export function stop(t: FocusTimer, now: number, task?: FocusTarget): { session?: FocusSession } {
   const focused = elapsedMs(t, now);
   if (isChrono(t)) return { session: focused >= MIN_SESSION_MS ? sessionFrom(t, now, focused, focused >= CHRONO_MIN_COMPLETE_MS, task) : undefined };
-  return { session: t.phase === 'work' && focused >= MIN_SESSION_MS ? sessionFrom(t, now, focused, false, task) : undefined };
+  return { session: t.phase === 'work' && focused >= MIN_SESSION_MS ? sessionFrom(t, now, focused, targetReached(t, now), task) : undefined };
 }
 
 /**
@@ -163,11 +191,18 @@ export function stop(t: FocusTimer, now: number, task?: FocusTarget): { session?
  * Revenue à temps (ou séance déjà finie avant) : rien ne change. Sinon la plante fane :
  * la séance s'arrête à l'heure du départ (le temps déjà fait reste compté, sans XP).
  */
-export function leftApp(t: FocusTimer, leftAt: number, now: number, task?: FocusTarget): { withered: boolean; timer: FocusTimer; session?: FocusSession } {
+export function leftApp(t: FocusTimer, leftAt: number, now: number, task?: FocusTarget, preset?: FocusPreset): { withered: boolean; ended?: boolean; timer: FocusTimer; session?: FocusSession } {
   const unchanged = { withered: false, timer: t };
   if (!t.running || t.phase !== 'work' || !t.runStartedAt || leftAt < t.runStartedAt) return unchanged;
   if (now - leftAt <= STRICT_GRACE_MS) return unchanged;
-  if (t.endAt && t.endAt <= leftAt + STRICT_GRACE_MS) return unchanged; // la séance était finie
+  if (t.endAt && t.endAt <= leftAt + STRICT_GRACE_MS) {
+    if (!extendable(t) || !preset) return unchanged; // la séance était finie
+    // temps en plus : le temps prévu était atteint, la séance s'arrête au départ (sans faner)
+    const stopAt = Math.max(leftAt, t.endAt);
+    const focused = elapsedMs(t, stopAt);
+    const n = nextPhase(preset, t.phase, t.cycle);
+    return { withered: false, ended: true, timer: idleTimer(preset, n.phase, n.cycle, t.taskId, t.projectId), session: sessionFrom(t, stopAt, focused, true, task) };
+  }
   const focused = elapsedMs(t, leftAt);
   const session = focused >= MIN_SESSION_MS ? sessionFrom(t, leftAt, focused, false, task, true) : undefined;
   return { withered: true, timer: isChrono(t) ? chronoTimer(t.taskId, t.projectId) : { ...t, running: false, endAt: undefined, runStartedAt: undefined, phaseStartedAt: undefined, focusedMs: 0, remainingMs: t.durationMs, plant: undefined }, session };

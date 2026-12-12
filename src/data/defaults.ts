@@ -49,7 +49,7 @@ export const DEFAULT_SETTINGS: Settings = {
   focusPresetId: 'classic',
   focusMode: 'pomodoro',
   focusPlant: 'oak',
-  focusOptions: { autoStart: false, sound: true, keepAwake: true, notify: false, strict: false, plant: true, ambient: 'none', ambientVolume: 0.5 },
+  focusOptions: { autoStart: false, sound: true, keepAwake: true, notify: false, strict: false, plant: true, ambient: 'none', ambientVolume: 0.5, overtime: true, immersive: true, dnd: false },
 };
 
 export function defaultCategories(now: number): Category[] {

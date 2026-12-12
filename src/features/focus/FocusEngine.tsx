@@ -1,10 +1,11 @@
 import { Coffee, Pause, Play, Timer } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { focusCompleteIfDue, focusPause, focusReturned, focusStart } from '../../data/actions';
+import { focusCompleteIfDue, focusReturned } from '../../data/actions';
 import { useSettings } from '../../data/hooks';
-import { elapsedMs, formatClock, formatElapsed, isChrono, PHASE_LABELS, remainingMs } from '../../domain/focus';
+import { dueAt, elapsedMs, extendable, extraMs, formatClock, formatElapsed, isChrono, PHASE_LABELS, remainingMs } from '../../domain/focus';
 import { useToast } from '../../ui/components';
-import { chime, notify, setAmbientVolume, startAmbient, stopAmbient, unlockAudio } from '../../ui/sound';
+import { chime, notify, setAmbientVolume, startAmbient, stopAmbient } from '../../ui/sound';
+import { AWAY_OK_KEY, startOrPause } from './controls';
 
 const LEFT_KEY = 'mon-espace-focus-left-at';
 
@@ -37,7 +38,11 @@ export function FocusEngine() {
   useEffect(() => {
     const onVis = () => {
       const { t: cur, opts: o } = live.current;
-      if (document.visibilityState === 'hidden' && o.strict && cur?.running && cur.phase === 'work') localStorage.setItem(LEFT_KEY, String(Date.now()));
+      if (document.visibilityState === 'hidden' && o.strict && cur?.running && cur.phase === 'work') {
+        // passage par l'app Raccourcis (« Ne pas déranger ») : le départ ne compte qu'après ce délai
+        const okUntil = Number(localStorage.getItem(AWAY_OK_KEY)) || 0;
+        localStorage.setItem(LEFT_KEY, String(Math.max(Date.now(), okUntil)));
+      }
     };
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
@@ -54,20 +59,24 @@ export function FocusEngine() {
         localStorage.removeItem(LEFT_KEY);
         const s = await focusReturned(left);
         if (s === 'withered') toast('Ta plante a fané : tu as quitté l’app pendant la séance.');
+        else if (s === 'ended') toast('Séance enregistrée jusqu’à ton départ de l’app (temps en plus compris).');
         else if (s === 'safe' && Date.now() - left > 2000) toast('Juste à temps : ta plante pousse toujours.');
       }
       const r = await focusCompleteIfDue();
       if (!r) return;
       const msg = isChrono(r.next)
         ? 'Chronomètre arrêté automatiquement au bout de 4 h.'
-        : r.finished === 'work'
+        : r.overtime
+          ? 'Séance arrêtée automatiquement : 3 h de plus que prévu.'
+          : r.finished === 'work'
           ? `Séance terminée ! ${r.next.phase === 'long' ? 'Place à une pause longue.' : 'Place à une pause.'}`
           : 'Pause terminée. On s’y remet ?';
       toast(msg);
       if (opts.sound && document.visibilityState === 'visible') chime(r.finished === 'work' ? 'work-done' : 'break-done');
       if (opts.notify && document.visibilityState === 'hidden') void notify(r.finished === 'work' ? 'Séance terminée' : 'Pause terminée', msg);
     };
-    if (t?.running && t.endAt) id = window.setTimeout(check, Math.max(0, t.endAt - Date.now()) + 60);
+    const due = t ? dueAt(t) : undefined;
+    if (due) id = window.setTimeout(check, Math.min(2 ** 31 - 1, Math.max(0, due - Date.now()) + 60));
     const onVis = () => document.visibilityState === 'visible' && void check();
     document.addEventListener('visibilitychange', onVis);
     void check(); // au lancement : une phase a pu se terminer pendant que l'app était fermée
@@ -75,7 +84,19 @@ export function FocusEngine() {
       window.clearTimeout(id);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [t?.running, t?.endAt, opts.sound, opts.notify]);
+  }, [t?.running, t?.endAt, t?.overtime, opts.sound, opts.notify]);
+
+  // temps en plus : signal discret quand le temps prévu est atteint (le minuteur continue)
+  const overtimeTarget = t && extendable(t) && t.running && t.endAt && t.endAt > Date.now() ? t.endAt : undefined;
+  useEffect(() => {
+    if (!overtimeTarget) return;
+    const id = window.setTimeout(() => {
+      const o = live.current.opts;
+      if (o.sound && document.visibilityState === 'visible') chime('work-done');
+      if (o.notify && document.visibilityState === 'hidden') void notify('Temps prévu atteint', 'Le minuteur continue : lance ta pause quand tu veux.');
+    }, overtimeTarget - Date.now());
+    return () => window.clearTimeout(id);
+  }, [overtimeTarget]);
 
   // ambiance sonore pendant la concentration
   const ambientOn = !!t?.running && t.phase === 'work' && opts.ambient !== 'none';
@@ -124,6 +145,7 @@ export function FocusPill(props: { onOpen: () => void }) {
   const settings = useSettings();
   const t = settings.focusTimer;
   const now = useTicker(!!t?.running);
+  const extra = t ? extraMs(t, now) : 0;
   // visible dès qu'une série est commencée (y compris entre une séance et sa pause), jusqu'à l'arrêt
   if (!t || (!t.running && !t.phaseStartedAt && t.phase === 'work' && t.cycle === 0)) return null;
   const Icon = t.phase === 'work' ? Timer : Coffee;
@@ -131,16 +153,13 @@ export function FocusPill(props: { onOpen: () => void }) {
     <div className={`focus-pill ${t.phase}`} role="status">
       <button className="fp-main" onClick={props.onOpen} aria-label="Ouvrir le mode concentration">
         <Icon size={16} />
-        <span className="fp-time">{isChrono(t) ? formatElapsed(elapsedMs(t, now)) : formatClock(remainingMs(t, now))}</span>
+        <span className="fp-time">{isChrono(t) ? formatElapsed(elapsedMs(t, now)) : extra > 0 ? `+${formatElapsed(extra)}` : formatClock(remainingMs(t, now))}</span>
         <span className="fp-label">{isChrono(t) ? 'Chronomètre' : PHASE_LABELS[t.phase]}</span>
       </button>
       <button
         className="fp-btn"
         aria-label={t.running ? 'Pause' : t.phaseStartedAt ? 'Reprendre' : 'Démarrer'}
-        onClick={() => {
-          unlockAudio();
-          void (t.running ? focusPause() : focusStart());
-        }}
+        onClick={() => void startOrPause(t, settings.focusOptions)}
       >
         {t.running ? <Pause size={16} /> : <Play size={16} />}
       </button>

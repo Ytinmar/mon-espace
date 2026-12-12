@@ -1,15 +1,11 @@
-import { Check, Coffee, Pause, Play, Plus, SkipForward, Sprout, Square, Timer, Volume2, VolumeX } from 'lucide-react';
+import { BellOff, Check, Coffee, Maximize2, Pause, Play, Plus, SkipForward, Sprout, Square, Timer, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   deleteFocusPreset,
   deleteFocusSession,
-  focusPause,
   focusSetMode,
   focusSetPreset,
   focusSetTask,
-  focusSkip,
-  focusStart,
-  focusStop,
   saveFocusPreset,
   toggleTaskDone,
   uid,
@@ -18,7 +14,7 @@ import {
 import { useFocusSessions, useProjects, useSettings, useTasks, useToday } from '../../data/hooks';
 import type { AmbientSound, FocusMode, FocusPreset, FocusSession, Task } from '../../data/types';
 import { addDays, formatDayMonth, formatShort, WEEKDAYS_ABBR, weekday } from '../../domain/dates';
-import { CHRONO_GROW_MS, elapsedMs, focusSummary, focusXp, formatClock, formatElapsed, formatMinutes, growth, isChrono, minutesByDay, PHASE_LABELS, readyTimer, remainingMs } from '../../domain/focus';
+import { CHRONO_GROW_MS, elapsedMs, extendable, extraMs, focusSummary, formatClock, formatElapsed, formatMinutes, growth, isChrono, minutesByDay, PHASE_LABELS, readyTimer, remainingMs, targetReached } from '../../domain/focus';
 import { plantName, quoteFor, sessionStage, stageOf } from '../../domain/plants';
 import { inboxTasks, occurrencesOn, overdueTasks } from '../../domain/tasks';
 import { projectTasks, remainingTasks } from '../../domain/projects';
@@ -29,6 +25,7 @@ import { Plant } from './Plant';
 import { BarChart } from '../stats/Charts';
 import '../stats/stats.css';
 import { useTicker } from './FocusEngine';
+import { canUseShortcuts, DND_OFF, DND_ON, skipPhase, startOrPause, stopAll, stopMessage, takeBreak, takeBreakMessage } from './controls';
 import './focus.css';
 
 export function FocusPage() {
@@ -80,6 +77,8 @@ export function FocusPage() {
   if (!sessions || !tasks) return null;
   const left = remainingMs(t, now);
   const elapsed = elapsedMs(t, now);
+  const extra = extraMs(t, now);
+  const reached = t.phaseStartedAt !== undefined && targetReached(t, now) && extendable(t);
   const progress = chrono ? Math.min(1, elapsed / CHRONO_GROW_MS) : 1 - left / t.durationMs;
   const grow = growth(t, now);
   const showPlant = settings.focusOptions.plant && t.phase === 'work';
@@ -94,10 +93,8 @@ export function FocusPage() {
   const week = minutesByDay(sessions, weekFrom, today);
   const sum = focusSummary(sessions, weekFrom, today, today);
 
-  const main = async () => {
-    unlockAudio();
-    await (t.running ? focusPause() : focusStart());
-  };
+  const main = () => startOrPause(t, settings.focusOptions);
+  const hhmm = (ts: number) => new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
   return (
     <div className="page focus-page">
@@ -162,7 +159,7 @@ export function FocusPage() {
                   </span>
                 )}
                 <span className="fr-time" aria-live="off">
-                  {chrono ? formatElapsed(elapsed) : formatClock(left)}
+                  {chrono ? formatElapsed(elapsed) : extra > 0 ? `+${formatElapsed(extra)}` : formatClock(left)}
                 </span>
                 <span className="fr-sub">
                   {chrono
@@ -173,8 +170,12 @@ export function FocusPage() {
                       : started
                         ? 'En pause'
                         : 'Prêt'
-                    : t.running
-                      ? `Fin à ${new Date(t.endAt!).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+                    : extra > 0
+                      ? `Temps en plus · ${formatElapsed(elapsed)} au total`
+                      : t.running
+                      ? extendable(t)
+                        ? `${Math.round(t.durationMs / 60_000)} min à ${hhmm(t.endAt!)}, puis temps en plus`
+                        : `Fin à ${hhmm(t.endAt!)}`
                       : started
                         ? 'En pause'
                         : showPlant
@@ -203,17 +204,7 @@ export function FocusPage() {
               <button
                 className={chrono ? 'btn focus-finish' : 'icon-btn filled big'}
                 aria-label={chrono ? 'Terminer la séance' : 'Arrêter'}
-                onClick={async () => {
-                  const s = await focusStop();
-                  if (!chrono) return toast(s ? `Séance arrêtée : ${s.minutes} min comptées` : 'Minuteur arrêté');
-                  toast(
-                    !s
-                      ? 'Moins d’une minute : séance non comptée'
-                      : s.completed
-                        ? `Bravo ! ${formatMinutes(s.minutes)} de concentration, +${focusXp(s.minutes)} XP`
-                        : `${s.minutes} min comptées. À partir de 10 min, la séance rapporte de l’XP.`,
-                  );
-                }}
+                onClick={async () => toast(stopMessage(await stopAll(), chrono))}
               >
                 {chrono ? (
                   <>
@@ -224,16 +215,42 @@ export function FocusPage() {
                 )}
               </button>
             )}
-            <button className="btn primary focus-go" onClick={main}>
-              {t.running ? <Pause size={22} /> : <Play size={22} />}
-              {t.running ? 'Pause' : started ? 'Reprendre' : isBreak ? 'Commencer la pause' : 'Démarrer'}
-            </button>
-            {!chrono && (
-              <button className="icon-btn filled big" aria-label={isBreak ? 'Passer la pause' : 'Passer à la pause'} onClick={() => void focusSkip()}>
-                <SkipForward size={20} />
-              </button>
+            {reached ? (
+              <>
+                <button className="btn primary focus-go" onClick={async () => toast(takeBreakMessage(await takeBreak()))}>
+                  <Coffee size={22} /> Prendre ma pause
+                </button>
+                <button className="icon-btn filled big" aria-label={t.running ? 'Pause' : 'Reprendre'} onClick={() => void main()}>
+                  {t.running ? <Pause size={20} /> : <Play size={20} />}
+                </button>
+              </>
+            ) : (
+              <>
+                <button className="btn primary focus-go" onClick={() => void main()}>
+                  {t.running ? <Pause size={22} /> : <Play size={22} />}
+                  {t.running ? 'Pause' : started ? 'Reprendre' : isBreak ? 'Commencer la pause' : 'Démarrer'}
+                </button>
+                {!chrono && (
+                  <button className="icon-btn filled big" aria-label={isBreak ? 'Passer la pause' : 'Passer à la pause'} onClick={() => void skipPhase(t)}>
+                    <SkipForward size={20} />
+                  </button>
+                )}
+              </>
             )}
           </div>
+          {t.phase === 'work' && started && settings.focusOptions.immersive !== false && (
+            <div className="plant-pick" style={{ marginTop: 12 }}>
+              <button
+                className="link-btn small"
+                onClick={() => {
+                  localStorage.removeItem('mon-espace-zen-reduced');
+                  window.dispatchEvent(new Event('zen-open'));
+                }}
+              >
+                <Maximize2 size={14} /> Écran de concentration
+              </button>
+            </div>
+          )}
           {t.running && t.phase === 'work' && t.phaseStartedAt && <p className="focus-quote">« {quoteFor(t.phaseStartedAt)} »</p>}
           {settings.focusOptions.strict && t.phase === 'work' && (t.running || started) && (
             <p className="small faint" style={{ textAlign: 'center', marginTop: 6 }}>
@@ -344,6 +361,58 @@ const AMBIENTS: { value: AmbientSound; label: string }[] = [
   { value: 'brown', label: 'Bruit brun' },
 ];
 
+/** iPhone / iPad : activer « Ne pas déranger » via deux raccourcis iOS (une app web ne peut pas le faire seule). */
+function DndOption() {
+  const { focusOptions: o } = useSettings();
+  const [help, setHelp] = useState(false);
+  return (
+    <>
+      <div className="toggle-row">
+        <span>
+          Activer « Ne pas déranger »
+          <span className="small muted block">
+            Bloque les notifications de tout l'appareil pendant la séance, grâce à l'app Raccourcis.{' '}
+            <button className="link-btn small" onClick={() => setHelp(true)}>
+              Comment l'installer
+            </button>
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          className="switch"
+          aria-label="Activer Ne pas déranger"
+          checked={!!o.dnd}
+          onChange={() => {
+            if (!o.dnd) setHelp(true);
+            void updateFocusOptions({ dnd: !o.dnd });
+          }}
+        />
+      </div>
+      {help && (
+        <Sheet title="« Ne pas déranger » pendant la concentration" onClose={() => setHelp(false)} footer={<button className="btn primary" onClick={() => setHelp(false)}>J'ai compris</button>}>
+          <p className="small" style={{ marginBottom: 12 }}>
+            <BellOff size={14} style={{ verticalAlign: -2 }} /> Apple ne permet pas à une app web d'activer « Ne pas déranger » elle-même. L'app lance donc deux raccourcis que tu crées une seule fois (sur chaque appareil) dans l'app <b>Raccourcis</b>, déjà installée.
+          </p>
+          <ol className="sync-steps">
+            <li>
+              <b>Raccourci qui active :</b> ouvre Raccourcis → <b>+</b> → « Ajouter une action » → cherche <b>Concentration</b> et choisis l'action qui règle un mode de concentration (« Définir la concentration » ou « Activer/Désactiver la concentration » selon la version d'iOS). Règle-la sur <b>Activer</b> · <b>Ne pas déranger</b> · jusqu'à désactivation. Renomme le raccourci (en haut) exactement : <code>{DND_ON}</code>
+            </li>
+            <li>
+              <b>Raccourci qui désactive :</b> même chose, réglé sur <b>Désactiver</b> · <b>Ne pas déranger</b>. Nom exact : <code>{DND_OFF}</code>
+            </li>
+            <li>
+              <b>Pendant une séance :</b> quand tu appuies sur Démarrer, l'app Raccourcis s'ouvre une seconde et active « Ne pas déranger ». Reviens dans Mon espace (en haut à gauche, ou en glissant). Quand tu lances ta pause ou arrêtes, il est désactivé de la même façon.
+            </li>
+          </ol>
+          <p className="small muted">
+            Passer par Raccourcis ne fait pas faner la plante (1 minute est laissée pour revenir). Encore plus simple, sans raccourci : ouvre le centre de contrôle (glisser depuis le coin en haut à droite) → <b>Concentration</b> → <b>Ne pas déranger</b>.
+          </p>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
 function FocusOptionsCard() {
   const { focusOptions: o, focusTimer } = useSettings();
   const toast = useToast();
@@ -374,10 +443,29 @@ function FocusOptionsCard() {
       <label className="toggle-row">
         <span>
           Enchaîner automatiquement
-          <span className="small muted block">La pause démarre seule à la fin d'une séance, et inversement.</span>
+          <span className="small muted block">
+            {o.overtime !== false ? 'La séance suivante démarre seule à la fin de la pause.' : "La pause démarre seule à la fin d'une séance, et inversement."}
+          </span>
         </span>
         <input type="checkbox" className="switch" checked={o.autoStart} onChange={() => void updateFocusOptions({ autoStart: !o.autoStart })} />
       </label>
+      <label className="toggle-row">
+        <span>
+          Continuer après le temps prévu
+          <span className="small muted block">
+            Le minuteur ne s'arrête pas à la fin (ex. 45 min) : il affiche le temps en plus (+1:00…), qui est compté, et c'est toi qui lances la pause.
+          </span>
+        </span>
+        <input type="checkbox" className="switch" checked={o.overtime !== false} onChange={() => void updateFocusOptions({ overtime: o.overtime === false })} />
+      </label>
+      <label className="toggle-row">
+        <span>
+          Écran de concentration
+          <span className="small muted block">Pendant la séance, l'app n'affiche plus que le minuteur, sans aucun message (ils attendent la fin de la séance).</span>
+        </span>
+        <input type="checkbox" className="switch" checked={o.immersive !== false} onChange={() => void updateFocusOptions({ immersive: o.immersive === false })} />
+      </label>
+      {canUseShortcuts() && <DndOption />}
       <div className="toggle-row">
         <span>
           Son de fin

@@ -375,7 +375,20 @@ export async function focusStart(): Promise<void> {
   const { s, timer } = await focusContext();
   // l'espèce de la plante est fixée au début de la séance
   const plant = timer.phase === 'work' ? timer.plant ?? s.focusPlant ?? 'oak' : undefined;
-  await db.settings.update('main', { focusTimer: { ...F.start(timer, Date.now()), plant } });
+  // temps en plus : décidé au démarrage (ou à la reprise) d'une séance du minuteur
+  const overtime = timer.phase === 'work' && !F.isChrono(timer) && s.focusOptions.overtime !== false ? true : undefined;
+  await db.settings.update('main', { focusTimer: { ...F.start(timer, Date.now()), plant, overtime } });
+}
+
+/** « Prendre ma pause » : la séance s'arrête maintenant (temps en plus compté) et la pause démarre. */
+export async function focusTakeBreak(): Promise<FocusSession | undefined> {
+  return db.transaction('rw', db.settings, db.tasks, db.projects, db.focus, db.xp, async () => {
+    const { timer, preset, task } = await focusContext();
+    const r = F.takeBreak(timer, preset, Date.now(), task);
+    await db.settings.update('main', { focusTimer: r.timer });
+    await recordFocusSession(r.session);
+    return r.session;
+  });
 }
 
 export async function focusPause(): Promise<void> {
@@ -407,14 +420,15 @@ export async function focusStop(): Promise<FocusSession | undefined> {
  * Termine la phase si son heure de fin est passée. Sûr à appeler souvent et de plusieurs endroits :
  * la vérification et l'écriture se font dans une même transaction.
  */
-export async function focusCompleteIfDue(): Promise<{ finished: F.Step['timer']['phase']; next: F.Step['timer'] } | null> {
+export async function focusCompleteIfDue(): Promise<{ finished: F.Step['timer']['phase']; next: F.Step['timer']; overtime: boolean } | null> {
   return db.transaction('rw', db.settings, db.tasks, db.projects, db.focus, db.xp, async () => {
     const { s, timer, preset, task } = await focusContext();
-    if (!s.focusTimer || !timer.running || !timer.endAt || timer.endAt > Date.now()) return null;
+    const due = F.dueAt(timer);
+    if (!s.focusTimer || !timer.running || !due || due > Date.now()) return null;
     const r = F.complete(timer, preset, Date.now(), s.focusOptions.autoStart, task);
     await db.settings.update('main', { focusTimer: r.timer });
     await recordFocusSession(r.session);
-    return { finished: timer.phase, next: r.timer };
+    return { finished: timer.phase, next: r.timer, overtime: F.extendable(timer) };
   });
 }
 
@@ -471,15 +485,15 @@ export async function focusSetPlant(id: string): Promise<void> {
  * Mode « rester concentré » : appelée au retour dans l'app (ou à son ouverture)
  * avec l'heure à laquelle on l'a quittée. Renvoie 'withered' si la plante a fané.
  */
-export async function focusReturned(leftAt: number): Promise<'withered' | 'safe' | null> {
+export async function focusReturned(leftAt: number): Promise<'withered' | 'ended' | 'safe' | null> {
   return db.transaction('rw', db.settings, db.tasks, db.projects, db.focus, db.xp, async () => {
-    const { s, timer, task } = await focusContext();
+    const { s, timer, task, preset } = await focusContext();
     if (!s.focusOptions.strict || !s.focusTimer || !timer.running || timer.phase !== 'work') return null;
-    const r = F.leftApp(timer, leftAt, Date.now(), task);
-    if (!r.withered) return 'safe';
+    const r = F.leftApp(timer, leftAt, Date.now(), task, preset);
+    if (!r.withered && !r.ended) return 'safe';
     await db.settings.update('main', { focusTimer: r.timer });
     await recordFocusSession(r.session);
-    return 'withered';
+    return r.ended ? 'ended' : 'withered';
   });
 }
 

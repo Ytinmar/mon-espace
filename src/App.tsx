@@ -2,6 +2,7 @@ import { BarChart3, CalendarDays, Ellipsis, FolderKanban, NotebookPen, Timer, La
 import { useEffect, useState } from 'react';
 import { useSettings } from './data/hooks';
 import { FocusEngine, FocusPill } from './features/focus/FocusEngine';
+import { FocusZen } from './features/focus/FocusZen';
 import { FocusPage } from './features/focus/FocusPage';
 import { GoalsPage } from './features/goals/GoalsPage';
 import { HabitsPage } from './features/habits/HabitsPage';
@@ -119,6 +120,7 @@ export function App() {
             {route === 'settings' && <SettingsPage />}
           </main>
           <FocusEngine />
+          <FocusZen />
           {route !== 'focus' && <FocusPill onOpen={() => go('focus')} />}
         </div>
       </TaskSheetsProvider>
