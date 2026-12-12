@@ -301,8 +301,9 @@ p { margin: 0; }
 .banner.warn { background: color-mix(in srgb, var(--warning) 16%, transparent); }
 .toast {
   position: fixed; left: 50%; bottom: calc(24px + var(--safe-bottom)); transform: translateX(-50%);
-  background: var(--ink); color: var(--bg); padding: 12px 18px; border-radius: 14px; z-index: 80;
+  background: var(--ink); color: var(--bg); padding: 12px 18px; border-radius: 14px;
   box-shadow: var(--shadow-lg); font-weight: 550; animation: rise 0.2s ease; max-width: calc(100% - 32px);
+  z-index: 88; /* au-dessus de la révision des fiches (85) */
 }
 @media (max-width: 700px) { .toast { bottom: calc(88px + var(--safe-bottom)); } }
 

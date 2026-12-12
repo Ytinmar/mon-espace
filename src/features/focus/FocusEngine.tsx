@@ -166,3 +166,28 @@ export function FocusPill(props: { onOpen: () => void }) {
     </div>
   );
 }
+
+/** Le minuteur Focus en cours est-il à afficher (série commencée) ? */
+export const focusActive = (t: ReturnType<typeof useSettings>['focusTimer']) =>
+  !!t && (t.running || !!t.phaseStartedAt || t.phase !== 'work' || t.cycle > 0);
+
+/** Minuteur Focus compact, pour les écrans plein écran (révision des fiches). */
+export function FocusMini() {
+  const settings = useSettings();
+  const t = settings.focusTimer;
+  const now = useTicker(!!t?.running);
+  if (!t || !focusActive(t)) return null;
+  const extra = extraMs(t, now);
+  const Icon = t.phase === 'work' ? Timer : Coffee;
+  const label = isChrono(t) ? 'Chronomètre' : PHASE_LABELS[t.phase];
+  const time = isChrono(t) ? formatElapsed(elapsedMs(t, now)) : extra > 0 ? `+${formatElapsed(extra)}` : formatClock(remainingMs(t, now));
+  return (
+    <span className={`focus-mini ${t.phase} ${t.running ? '' : 'paused'}`} role="timer" aria-label={`${label} : ${time}`}>
+      <Icon size={15} aria-hidden />
+      <b>{time}</b>
+      <button className="fm-btn" aria-label={t.running ? 'Mettre le Focus en pause' : 'Reprendre le Focus'} onClick={() => void startOrPause(t, settings.focusOptions)}>
+        {t.running ? <Pause size={14} /> : <Play size={14} />}
+      </button>
+    </span>
+  );
+}

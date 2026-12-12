@@ -1,6 +1,9 @@
-import { BellOff, Check, Coffee, Minimize2, Pause, Play, SkipForward, Square } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useSettings, useTasks } from '../../data/hooks';
+import { BellOff, Check, Coffee, Layers, Minimize2, Pause, Play, SkipForward, Square } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useCards, useDecks, useSettings, useTasks, useToday } from '../../data/hooks';
+import type { Deck } from '../../data/types';
+import { deckStats } from '../../domain/cards';
+import { ReviewScreen } from '../exams/ReviewScreen';
 import { elapsedMs, extendable, extraMs, formatClock, formatElapsed, growth, isChrono, remainingMs, targetReached, CHRONO_GROW_MS } from '../../domain/focus';
 import { quoteFor, stageOf } from '../../domain/plants';
 import { Ring, setToastQuiet, useToast } from '../../ui/components';
@@ -22,8 +25,15 @@ export function FocusZen() {
   const t = settings.focusTimer;
   const o = settings.focusOptions;
   const [reduced, setReduced] = useState(() => localStorage.getItem(MIN_KEY));
+  // fiches révisées depuis l'écran de concentration : l'écran revient à la fermeture
+  const [reviewing, setReviewing] = useState<Deck[] | null>(null);
+  const decks = useDecks();
+  const cards = useCards();
+  const today = useToday();
+  const due = useMemo(() => (decks ?? []).map((d) => ({ d, n: deckStats(d, cards ?? [], today).dueNow })).filter((x) => x.n > 0), [decks, cards, today]);
+  const dueCount = due.reduce((n, x) => n + x.n, 0);
   const now = useTicker(!!t?.running);
-  const visible = !!t && t.phase === 'work' && (t.running || !!t.phaseStartedAt) && o.immersive !== false && reduced !== String(t.phaseStartedAt);
+  const visible = !reviewing && !!t && t.phase === 'work' && (t.running || !!t.phaseStartedAt) && o.immersive !== false && reduced !== String(t.phaseStartedAt);
 
   useEffect(() => {
     const open = () => setReduced(null);
@@ -32,10 +42,11 @@ export function FocusZen() {
   }, []);
 
   useEffect(() => {
-    setToastQuiet(visible);
+    setToastQuiet(visible || !!reviewing);
     return () => setToastQuiet(false);
-  }, [visible]);
+  }, [visible, reviewing]);
 
+  if (reviewing) return <ReviewScreen decks={reviewing} onClose={() => setReviewing(null)} />;
   if (!visible || !t) return null;
   const chrono = isChrono(t);
   const elapsed = elapsedMs(t, now);
@@ -119,6 +130,11 @@ export function FocusZen() {
             </>
           )}
         </div>
+        {dueCount > 0 && (
+          <button className="btn zen-cards" onClick={() => setReviewing(due.map((x) => x.d))}>
+            <Layers size={18} /> Réviser mes fiches ({dueCount})
+          </button>
+        )}
         {t.running && t.phaseStartedAt && <p className="focus-quote">« {quoteFor(t.phaseStartedAt)} »</p>}
       </div>
       <p className="zen-foot">

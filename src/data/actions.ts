@@ -946,3 +946,8 @@ export async function requeueCards(ids: string[]): Promise<number> {
     return n;
   });
 }
+
+/** Remet une fiche supprimée par erreur (bouton « Annuler »). */
+export async function restoreCard(c: Card): Promise<void> {
+  await db.cards.put({ ...c, updatedAt: Date.now() });
+}

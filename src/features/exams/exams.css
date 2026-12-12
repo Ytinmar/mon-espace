@@ -154,3 +154,14 @@
 .subject-stats dt { font-size: 12px; color: var(--ink-3); font-weight: 600; }
 .subject-stats dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 @media (max-width: 400px) { .subject-stats { grid-template-columns: repeat(2, 1fr); } }
+
+/* Révision : avancement et suppression */
+.review-progress { width: 100%; max-width: 640px; margin: 10px auto 0; display: flex; align-items: center; gap: 12px; }
+.rp-bar { flex: 1; height: 10px; border-radius: 999px; background: var(--surface-2); display: flex; gap: 2px; overflow: hidden; }
+.rp-bar i { display: block; height: 100%; transition: width 0.3s ease; }
+.rp-done { background: var(--success); border-radius: 999px 4px 4px 999px; }
+.rp-again { background: var(--warning); border-radius: 4px; opacity: 0.8; }
+.review-progress .small { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.review-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.review-foot .btn.ghost { min-height: 32px; padding-inline: 8px; }
+.review-foot .review-delete { min-height: 32px; padding-inline: 8px; }
