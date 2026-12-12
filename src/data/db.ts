@@ -1,6 +1,6 @@
 import Dexie, { type DBCore, type DBCoreMutateRequest, type DBCoreTable, type Middleware, type Table } from 'dexie';
 import { sharedSettings, stable, type Tombstone } from './syncCore';
-import type { Category, Challenge, Exam, FocusSession, Folder, Goal, GoalSnapshot, Habit, HabitLog, JournalEntry, Note, Project, Review, Settings, Task, XpEvent } from './types';
+import type { Card, Category, Challenge, Deck, Exam, FocusSession, Folder, Goal, GoalSnapshot, Habit, HabitLog, JournalEntry, Note, Project, Review, Settings, Task, XpEvent } from './types';
 
 /**
  * Base de données locale (IndexedDB), stockée uniquement sur l'appareil.
@@ -23,6 +23,8 @@ export class AppDB extends Dexie {
   notes!: Table<Note, string>;
   challenges!: Table<Challenge, string>;
   exams!: Table<Exam, string>;
+  decks!: Table<Deck, string>;
+  cards!: Table<Card, string>;
   tombstones!: Table<Tombstone, string>;
 
   constructor(name = 'mon-espace') {
@@ -70,6 +72,11 @@ export class AppDB extends Dexie {
     this.version(8).stores({
       tasks: 'id, date, status, categoryId, goalId, projectId, examId',
       exams: 'id, date',
+    });
+    // v9 : fiches de révision
+    this.version(9).stores({
+      decks: 'id, examId',
+      cards: 'id, deckId, due',
     });
     this.use(syncMiddleware);
   }
@@ -167,7 +174,7 @@ const syncMiddleware: Middleware<DBCore> = {
 export const db = new AppDB();
 
 /** Tables incluses dans les sauvegardes (à compléter quand de nouveaux modules arrivent). */
-export const BACKUP_TABLES = ['settings', 'categories', 'tasks', 'habits', 'habitLogs', 'xp', 'goals', 'goalSnapshots', 'journal', 'reviews', 'focus', 'projects', 'folders', 'notes', 'challenges', 'exams'] as const;
+export const BACKUP_TABLES = ['settings', 'categories', 'tasks', 'habits', 'habitLogs', 'xp', 'goals', 'goalSnapshots', 'journal', 'reviews', 'focus', 'projects', 'folders', 'notes', 'challenges', 'exams', 'decks', 'cards'] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 
 /** Tables synchronisées entre appareils (les mêmes que la sauvegarde). */

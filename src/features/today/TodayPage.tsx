@@ -1,10 +1,10 @@
-import { AlertCircle, Award, GraduationCap, Flag, CalendarDays, CloudDownload, Coffee, Inbox, Plus, Sparkles, Star, Target, Settings as SettingsIcon, NotebookPen, ClipboardList, Check as CheckIcon, Lightbulb } from 'lucide-react';
+import { AlertCircle, Award, GraduationCap, Layers, Play, Flag, CalendarDays, CloudDownload, Coffee, Inbox, Plus, Sparkles, Star, Target, Settings as SettingsIcon, NotebookPen, ClipboardList, Check as CheckIcon, Lightbulb } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { postponeTask, toggleRestDay, updateSettings } from '../../data/actions';
 import { exportBackup } from '../../data/backup';
 import { useSync } from '../../data/sync';
-import { useExams, useFocusSessions, useGoals, useHabits, useProjects, useJournalEntry, useReviews, useXpEvents, useNowMinutes, useSettings, useTasks, useToday, useTotalXp, useXpOn } from '../../data/hooks';
-import type { DashboardBlockId, Goal } from '../../data/types';
+import { useCards, useDecks, useExams, useFocusSessions, useGoals, useHabits, useProjects, useJournalEntry, useReviews, useXpEvents, useNowMinutes, useSettings, useTasks, useToday, useTotalXp, useXpOn } from '../../data/hooks';
+import type { DashboardBlockId, Deck, Goal } from '../../data/types';
 import { addDays, formatLong, fromKey, toMinutes, weekday } from '../../domain/dates';
 import { entryHasWriting, linesOf, periodTitle, suggestedPeriods } from '../../domain/journal';
 import { isDone, isRelevantToday, isWeekly, weekCount } from '../../domain/habits';
@@ -16,6 +16,8 @@ import { GoalEditor } from '../goals/GoalEditor';
 import { GoalCard, sortActive } from '../goals/GoalsPage';
 import { HomeProjects } from '../projects/HomeProjects';
 import { ExamCard } from '../exams/ExamCard';
+import { ReviewScreen } from '../exams/ReviewScreen';
+import { deckStats } from '../../domain/cards';
 import { sortExams } from '../../domain/exams';
 import '../exams/exams.css';
 import { ChallengeCard } from '../rewards/ChallengeCard';
@@ -54,6 +56,9 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
   const goals = useGoals();
   const exams = useExams();
   const focusSessions = useFocusSessions();
+  const decks = useDecks();
+  const cards = useCards();
+  const [reviewing, setReviewing] = useState<Deck[] | null>(null);
   const projects = useProjects();
   const [goalOpen, setGoalOpen] = useState<string | null>(null);
   const [goalEdit, setGoalEdit] = useState<Goal | null>(null);
@@ -377,6 +382,33 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
       );
     })(),
 
+    cards: (() => {
+      if (!decks || !cards) return null;
+      const due = decks.map((d) => ({ d, n: deckStats(d, cards, today).dueNow })).filter((x) => x.n > 0);
+      if (!due.length) return null;
+      const total = due.reduce((n, x) => n + x.n, 0);
+      return (
+        <div className="card">
+          <div className="card-head">
+            <h2 className="row" style={{ gap: 6 }}>
+              <Layers size={18} /> Fiches à réviser
+            </h2>
+            <span className="count">{total}</span>
+          </div>
+          <div className="row wrap" style={{ gap: 6, marginBottom: 12 }}>
+            {due.map(({ d, n }) => (
+              <span key={d.id} className="plan-day row" style={{ gap: 6 }}>
+                <i className="deck-dot" style={{ background: d.color }} /> {d.name} · {n}
+              </span>
+            ))}
+          </div>
+          <button className="btn primary small" onClick={() => setReviewing(due.map((x) => x.d))}>
+            <Play size={14} /> Réviser ({total})
+          </button>
+        </div>
+      );
+    })(),
+
     challenges: (() => {
       const running = (rewards?.challenges ?? []).filter(({ c, p }) => p.state === 'active' || (p.state === 'success' && c.start <= today && today <= c.end));
       if (!running.length) return null;
@@ -526,6 +558,7 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
       )}
       {goalEdit && <GoalEditor key={goalEdit.id} goal={goalEdit} isNew={false} onClose={() => setGoalEdit(null)} onDeleted={() => setGoalOpen(null)} />}
       {chEdit && <ChallengeEditor challenge={chEdit} onClose={() => setChEdit(null)} />}
+      {reviewing && <ReviewScreen decks={reviewing} onClose={() => setReviewing(null)} />}
     </div>
   );
 }

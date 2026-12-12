@@ -1,45 +1,83 @@
 import { GraduationCap, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { newExam } from '../../data/actions';
-import { useExams, useFocusSessions, useTasks, useToday } from '../../data/hooks';
-import type { Exam } from '../../data/types';
+import { useCards, useDecks, useExams, useFocusSessions, useTasks, useToday } from '../../data/hooks';
+import type { Deck, Exam } from '../../data/types';
 import { countdown, sortExams } from '../../domain/exams';
-import { Empty } from '../../ui/components';
+import { Empty, Segmented } from '../../ui/components';
+import { CardsTab } from './CardsTab';
+import { ReviewScreen } from './ReviewScreen';
+import { deckStats } from '../../domain/cards';
 import { ExamCard } from './ExamCard';
 import { ExamEditor } from './ExamEditor';
 import { PlanSheet } from './PlanSheet';
 import './exams.css';
 
+type Tab = 'exams' | 'cards';
+const readTab = (): Tab => (window.location.hash.replace('#', '').split('/')[1] === 'fiches' ? 'cards' : 'exams');
+
 export function ExamsPage() {
+  const [tab, setTabState] = useState<Tab>(readTab);
+  useEffect(() => {
+    const on = () => setTabState(readTab());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  const setTab = (t: Tab) => {
+    window.location.hash = t === 'cards' ? 'exams/fiches' : 'exams';
+  };
+  const decks = useDecks();
+  const cards = useCards();
   const exams = useExams();
   const tasks = useTasks();
   const sessions = useFocusSessions();
   const today = useToday();
   const [edit, setEdit] = useState<{ exam: Exam; isNew: boolean } | null>(null);
   const [planFor, setPlanFor] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState<Deck[] | null>(null);
   if (!exams || !tasks || !sessions) return null;
   const { upcoming, past } = sortExams(exams, today);
   const next = upcoming[0];
   const planExam = planFor ? exams.find((e) => e.id === planFor) : undefined;
+  const cardsDue = (decks ?? []).reduce((n, d) => n + deckStats(d, cards ?? [], today).dueNow, 0);
 
   return (
     <div className="page">
       <div className="page-head">
         <div>
           <div className="eyebrow">Révisions</div>
-          <h1>Examens</h1>
+          <h1>{tab === 'cards' ? 'Fiches' : 'Examens'}</h1>
           <p className="sub">
-            {next
+            {tab === 'cards'
+              ? cardsDue
+                ? `${cardsDue} fiche${cardsDue > 1 ? 's' : ''} à réviser aujourd'hui.`
+                : 'Tes fiches de révision, reposées au bon moment pour bien les retenir.'
+              : next
               ? `Prochain examen : ${next.subject}, ${countdown(next.date, today).label.toLowerCase()}.`
               : "Ajoute tes examens : l'app compte les jours et répartit tes révisions dans le planning."}
           </p>
         </div>
-        <button className="btn primary" onClick={() => setEdit({ exam: newExam(), isNew: true })}>
-          <Plus size={17} /> Ajouter un examen
-        </button>
+        {tab === 'exams' && (
+          <button className="btn primary" onClick={() => setEdit({ exam: newExam(), isNew: true })}>
+            <Plus size={17} /> Ajouter un examen
+          </button>
+        )}
+      </div>
+      <div style={{ marginBottom: 16 }}>
+        <Segmented<Tab>
+          value={tab}
+          options={[
+            { value: 'exams', label: 'Examens' },
+            { value: 'cards', label: cardsDue ? `Fiches (${cardsDue})` : 'Fiches' },
+          ]}
+          onChange={setTab}
+          label="Section"
+        />
       </div>
 
-      {upcoming.length === 0 ? (
+      {tab === 'cards' ? (
+        <CardsTab />
+      ) : upcoming.length === 0 ? (
         <div className="card">
           <Empty
             icon={<GraduationCap size={28} />}
@@ -56,13 +94,22 @@ export function ExamsPage() {
         <div className="exam-list">
           {upcoming.map((e) => (
             <div className="card" key={e.id}>
-              <ExamCard exam={e} tasks={tasks} sessions={sessions} today={today} onOpen={() => setEdit({ exam: e, isNew: false })} onPlan={() => setPlanFor(e.id)} />
+              <ExamCard
+                exam={e}
+                tasks={tasks}
+                sessions={sessions}
+                today={today}
+                onOpen={() => setEdit({ exam: e, isNew: false })}
+                onPlan={() => setPlanFor(e.id)}
+                cardsDue={(decks ?? []).filter((d) => d.examId === e.id).reduce((n, d) => n + deckStats(d, cards ?? [], today).dueNow, 0)}
+                onCards={() => setReviewing((decks ?? []).filter((d) => d.examId === e.id))}
+              />
             </div>
           ))}
         </div>
       )}
 
-      {past.length > 0 && (
+      {tab === 'exams' && past.length > 0 && (
         <details className="card exam-past" style={{ marginTop: 16 }}>
           <summary>
             <b>Examens passés</b> <span className="count">{past.length}</span>
@@ -82,6 +129,7 @@ export function ExamsPage() {
           onSaved={(e) => edit.isNew && countdown(e.date, today).days >= 1 && setPlanFor(e.id)}
         />
       )}
+      {reviewing && <ReviewScreen decks={reviewing} onClose={() => setReviewing(null)} />}
       {planExam && <PlanSheet key={planExam.id} exam={planExam} onClose={() => setPlanFor(null)} />}
     </div>
   );

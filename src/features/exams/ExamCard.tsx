@@ -1,4 +1,4 @@
-import { AlertCircle, CalendarClock, MapPin, Play } from 'lucide-react';
+import { AlertCircle, CalendarClock, Layers, MapPin, Play } from 'lucide-react';
 import { focusSetTask } from '../../data/actions';
 import type { DayKey, Exam, FocusSession, Task } from '../../data/types';
 import { formatLong, relativeLabel } from '../../domain/dates';
@@ -20,6 +20,8 @@ export function ExamCard(props: {
   compact?: boolean;
   onOpen?: () => void;
   onPlan?: () => void;
+  cardsDue?: number; // fiches des paquets liés à revoir aujourd'hui
+  onCards?: () => void;
 }) {
   const { exam: e, today } = props;
   const cd = countdown(e.date, today);
@@ -79,6 +81,11 @@ export function ExamCard(props: {
             {p.next && (
               <button className="btn small primary" onClick={() => void reviseNow(p.next!)}>
                 <Play size={14} /> Réviser maintenant
+              </button>
+            )}
+            {!!props.cardsDue && props.onCards && (
+              <button className="btn small" onClick={props.onCards}>
+                <Layers size={14} /> Fiches ({props.cardsDue})
               </button>
             )}
             {props.onPlan && (

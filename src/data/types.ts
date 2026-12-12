@@ -120,7 +120,7 @@ export interface Settings {
   badgesSeen?: string[]; // badges déjà annoncés (absent = pas encore initialisé)
 }
 
-export type DashboardBlockId = 'progress' | 'journal' | 'overdue' | 'schedule' | 'habits' | 'flexible' | 'inbox' | 'goals' | 'projects' | 'challenges' | 'exams' | 'level';
+export type DashboardBlockId = 'progress' | 'journal' | 'overdue' | 'schedule' | 'habits' | 'flexible' | 'inbox' | 'goals' | 'projects' | 'challenges' | 'exams' | 'cards' | 'level';
 export interface DashboardBlock {
   id: DashboardBlockId;
   visible: boolean;
@@ -396,6 +396,36 @@ export interface Exam {
   color: string;
   plan?: RevisionPlan;
   eventTaskId?: ID; // événement « Examen : … » dans le planning
+  createdAt: number;
+  updatedAt: number;
+}
+
+// ---------- Fiches de révision (répétition espacée) ----------
+
+export interface Deck {
+  id: ID;
+  name: string;
+  color: string;
+  examId?: ID; // examen lié (facultatif)
+  newPerDay: number; // nouvelles fiches au plus par jour (0 = sans limite)
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type CardGrade = 'again' | 'hard' | 'good' | 'easy';
+
+export interface Card {
+  id: ID;
+  deckId: ID;
+  front: string; // question
+  back: string; // réponse
+  due: DayKey; // jour où la fiche revient
+  interval: number; // jours entre deux révisions (0 = en cours d'apprentissage)
+  ease: number; // facilité (2,5 au départ)
+  reps: number; // nombre de révisions
+  lapses: number; // oublis
+  firstReview?: DayKey;
+  lastReview?: DayKey;
   createdAt: number;
   updatedAt: number;
 }

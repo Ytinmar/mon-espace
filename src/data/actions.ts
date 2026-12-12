@@ -1,9 +1,10 @@
 // Toutes les écritures passent par ce fichier : l'interface n'accède jamais directement à la base.
 import { db } from './db';
 import { DEFAULT_SETTINGS, defaultCategories } from './defaults';
-import type { Category, Challenge, DayKey, Exam, RevisionPlan, FocusMode, FocusOptions, FocusPreset, FocusSession, Folder, Goal, Habit, JournalEntry, Note, Project, Review, Settings, Task } from './types';
+import type { Card, CardGrade, Category, Challenge, DayKey, Deck, Exam, RevisionPlan, FocusMode, FocusOptions, FocusPreset, FocusSession, Folder, Goal, Habit, JournalEntry, Note, Project, Review, Settings, Task } from './types';
 import { addDays, startOfWeek, todayKey } from '../domain/dates';
 import { previewPlan } from '../domain/exams';
+import { review as reviewCardSrs, START_EASE } from '../domain/cards';
 import { XP, capped } from '../domain/xp';
 import { isDone, isWeekly, logMap, weekCount } from '../domain/habits';
 import { goalProgress } from '../domain/goals';
@@ -779,7 +780,8 @@ export async function removeRevisionPlan(examId: string): Promise<void> {
 }
 
 export async function deleteExam(id: string): Promise<void> {
-  await db.transaction('rw', db.exams, db.tasks, async () => {
+  await db.transaction('rw', db.exams, db.tasks, db.decks, async () => {
+    await db.decks.where('examId').equals(id).modify({ examId: undefined });
     const e = await db.exams.get(id);
     await pendingRevisions(id).delete();
     if (e?.eventTaskId) await db.tasks.delete(e.eventTaskId);
@@ -787,4 +789,80 @@ export async function deleteExam(id: string): Promise<void> {
     await db.tasks.where('examId').equals(id).modify({ examId: undefined });
     await db.exams.delete(id);
   });
+}
+
+// ---------- Fiches de révision ----------
+
+export function newDeck(p: Partial<Deck> = {}): Deck {
+  const now = Date.now();
+  return { id: uid(), name: '', color: '#9b4dca', newPerDay: 20, createdAt: now, updatedAt: now, ...p };
+}
+
+export async function saveDeck(d: Deck): Promise<void> {
+  await db.decks.put({ ...d, updatedAt: Date.now() });
+}
+
+export async function deleteDeck(id: string): Promise<void> {
+  await db.transaction('rw', db.decks, db.cards, db.xp, async () => {
+    await db.cards.where('deckId').equals(id).delete();
+    await db.decks.delete(id);
+  });
+}
+
+function blankCard(deckId: string, front: string, back: string, today: DayKey, n = 0): Card {
+  const now = Date.now();
+  return { id: uid(), deckId, front, back, due: today, interval: 0, ease: START_EASE, reps: 0, lapses: 0, createdAt: now + n, updatedAt: now };
+}
+
+/** Ajoute ou modifie une fiche (le texte seulement : la progression est gardée). */
+export async function saveCard(deckId: string, front: string, back: string, id?: string): Promise<void> {
+  if (id) await db.cards.update(id, { front, back, updatedAt: Date.now() });
+  else await db.cards.put(blankCard(deckId, front, back, todayKey()));
+}
+
+export async function deleteCard(id: string): Promise<void> {
+  await db.cards.delete(id);
+}
+
+/** Remet une fiche à zéro (comme nouvelle). */
+export async function resetCard(id: string): Promise<void> {
+  await db.cards.update(id, { interval: 0, ease: START_EASE, reps: 0, lapses: 0, due: todayKey(), firstReview: undefined, lastReview: undefined, updatedAt: Date.now() });
+}
+
+/** Importe des fiches dans un paquet ; celles dont la question existe déjà dans le paquet sont ignorées. */
+export async function importCards(deckId: string, items: { front: string; back: string }[]): Promise<{ added: number; duplicates: number }> {
+  return db.transaction('rw', db.cards, async () => {
+    const existing = new Set((await db.cards.where('deckId').equals(deckId).toArray()).map((c) => c.front.trim().toLowerCase()));
+    const today = todayKey();
+    const add: Card[] = [];
+    let duplicates = 0;
+    for (const it of items) {
+      const k = it.front.trim().toLowerCase();
+      if (existing.has(k)) {
+        duplicates++;
+        continue;
+      }
+      existing.add(k);
+      add.push(blankCard(deckId, it.front.trim(), it.back.trim(), today, add.length));
+    }
+    await db.cards.bulkPut(add);
+    return { added: add.length, duplicates };
+  });
+}
+
+export async function gradeCard(id: string, grade: CardGrade): Promise<Card | undefined> {
+  const c = await db.cards.get(id);
+  if (!c) return undefined;
+  const next = reviewCardSrs(c, grade, todayKey());
+  await db.cards.put(next);
+  return next;
+}
+
+/** Séance de fiches terminée : +10 XP par paquet et par jour (à partir de 5 fiches revues). */
+export async function finishCardSession(deckId: string, reviewed: number, deckName: string): Promise<boolean> {
+  if (reviewed < 5) return false;
+  const key = `cards:${deckId}:${todayKey()}`;
+  if (await db.xp.get(key)) return false;
+  await grantXp(key, todayKey(), 10, `Fiches : ${deckName}`);
+  return true;
 }
