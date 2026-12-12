@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { ensureSetup } from './data/actions';
 import { requestPersistence } from './data/backup';
+import { startSync } from './data/sync';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import './styles.css';
 
@@ -36,6 +37,8 @@ ensureSetup()
     }
     // demande au système de ne pas effacer les données (accordé en général une fois l'app sur l'écran d'accueil)
     requestPersistence();
+    // synchronisation entre appareils (si elle a été configurée sur cet appareil)
+    startSync();
   })
   .catch((err) => {
     console.error(err);

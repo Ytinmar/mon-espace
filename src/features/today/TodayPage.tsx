@@ -2,6 +2,7 @@ import { AlertCircle, Award, Flag, CalendarDays, CloudDownload, Coffee, Inbox, P
 import { useMemo, useState, type ReactNode } from 'react';
 import { postponeTask, toggleRestDay, updateSettings } from '../../data/actions';
 import { exportBackup } from '../../data/backup';
+import { useSync } from '../../data/sync';
 import { useGoals, useHabits, useProjects, useJournalEntry, useReviews, useXpEvents, useNowMinutes, useSettings, useTasks, useToday, useTotalXp, useXpOn } from '../../data/hooks';
 import type { DashboardBlockId, Goal } from '../../data/types';
 import { addDays, formatLong, fromKey, toMinutes, weekday } from '../../domain/dates';
@@ -56,6 +57,7 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
   const reviews = useReviews();
   const xpEvents = useXpEvents();
   const rewards = useRewards();
+  const sync = useSync();
   const [chEdit, setChEdit] = useState<Challenge | null>(null);
 
   if (!tasks || !habits || !logs) return null;
@@ -88,7 +90,10 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
       ? 'Jour de repos. Profite !'
       : 'Rien de prévu pour le moment.';
 
-  const exportDue = !firstRun && (!settings.lastExportAt || Date.now() - settings.lastExportAt > 7 * 86_400_000);
+  // avec la synchronisation, une copie à jour est déjà dans le dépôt : pas besoin de rappel de sauvegarde
+  const synced = !!sync.config && !!sync.state.lastSyncAt && Date.now() - sync.state.lastSyncAt < 7 * 86_400_000;
+  const exportDue = !firstRun && !synced && (!settings.lastExportAt || Date.now() - settings.lastExportAt > 7 * 86_400_000);
+  const syncProblem = sync.config && sync.state.lastError && ['auth', 'notfound', 'public', 'other'].includes(sync.state.lastError.kind) ? sync.state.lastError : null;
 
   const blocks: Record<DashboardBlockId, ReactNode> = {
     progress:
@@ -426,6 +431,14 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
           </button>
         </div>
       </div>
+
+      {syncProblem && (
+        <div className="banner warn">
+          <AlertCircle size={20} />
+          <span className="grow">Synchronisation en panne : {syncProblem.message}</span>
+          <button className="btn small primary" onClick={() => props.onNavigate('settings')}>Réglages</button>
+        </div>
+      )}
 
       {exportDue && (
         <div className="banner warn">

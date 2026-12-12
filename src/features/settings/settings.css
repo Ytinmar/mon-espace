@@ -14,3 +14,17 @@
 .restore-table thead th { font-size: 12px; font-weight: 600; color: var(--ink-3); vertical-align: bottom; }
 .transfer-steps { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 6px; }
 .transfer-steps code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; }
+.sync-status { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--success) 10%, transparent); color: var(--ink); }
+.sync-status > svg { flex: none; color: var(--success); margin-top: 2px; }
+.sync-status.is-error { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.sync-status.is-error > svg { color: var(--danger); }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.sync-steps { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 16px; }
+.sync-steps li { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.sync-steps li .field { width: 100%; margin-bottom: 8px; }
+.sync-steps code { font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; word-break: break-all; }
+.sync-choices { display: grid; gap: 10px; }
+.sync-choice { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface-2); font: inherit; color: inherit; cursor: pointer; }
+.sync-choice:hover { border-color: var(--accent); }
+.sync-choice:disabled { opacity: 0.5; }

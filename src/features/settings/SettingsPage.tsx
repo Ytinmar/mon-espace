@@ -2,6 +2,8 @@ import { ArrowDown, ArrowUp, Check as CheckIcon, Download, Plus, ShieldCheck, Tr
 import { useEffect, useRef, useState } from 'react';
 import { deleteCategory, saveCategory, updateSettings } from '../../data/actions';
 import { currentCounts, deviceName, exportBackup, readBackup, requestPersistence, restoreBackup, storageInfo, type BackupFile, type ImportSummary } from '../../data/backup';
+import { getConfig } from '../../data/sync';
+import { SyncCard } from './SyncCard';
 import { PALETTES, SWATCHES } from '../../data/defaults';
 import { useCategories, useSettings } from '../../data/hooks';
 import type { Category, DashboardBlockId, Settings } from '../../data/types';
@@ -40,6 +42,7 @@ export function SettingsPage() {
         <div className="grid">
           <ProfileCard settings={settings} />
           <DashboardCard settings={settings} />
+          <SyncCard />
           <DataCard settings={settings} />
         </div>
       </div>
@@ -366,6 +369,11 @@ function DataCard({ settings }: { settings: Settings }) {
             RESTORE_ROWS.reduce((n, [, keys]) => n + keys.reduce((m, k) => m + (pending.here[k] ?? 0), 0), 0) && (
             <p className="small" style={{ marginTop: 10, color: 'var(--warning)' }}>
               Cette sauvegarde contient moins de choses que cet appareil. Vérifie que c'est bien le bon fichier (son nom indique l'appareil, la date et l'heure).
+            </p>
+          )}
+          {getConfig() && (
+            <p className="small" style={{ marginTop: 12, color: 'var(--warning)' }}>
+              La synchronisation est active : la restauration sera aussi envoyée à tes autres appareils.
             </p>
           )}
           <p className="small" style={{ marginTop: 12, color: 'var(--danger)' }}>
