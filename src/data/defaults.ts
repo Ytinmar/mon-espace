@@ -36,6 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { id: 'progress', visible: true },
     { id: 'journal', visible: true },
     { id: 'overdue', visible: true },
+    { id: 'exams', visible: true },
     { id: 'schedule', visible: true },
     { id: 'habits', visible: true },
     { id: 'flexible', visible: true },

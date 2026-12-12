@@ -1,9 +1,9 @@
-import { AlertCircle, Award, Flag, CalendarDays, CloudDownload, Coffee, Inbox, Plus, Sparkles, Star, Target, Settings as SettingsIcon, NotebookPen, ClipboardList, Check as CheckIcon, Lightbulb } from 'lucide-react';
+import { AlertCircle, Award, GraduationCap, Flag, CalendarDays, CloudDownload, Coffee, Inbox, Plus, Sparkles, Star, Target, Settings as SettingsIcon, NotebookPen, ClipboardList, Check as CheckIcon, Lightbulb } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { postponeTask, toggleRestDay, updateSettings } from '../../data/actions';
 import { exportBackup } from '../../data/backup';
 import { useSync } from '../../data/sync';
-import { useGoals, useHabits, useProjects, useJournalEntry, useReviews, useXpEvents, useNowMinutes, useSettings, useTasks, useToday, useTotalXp, useXpOn } from '../../data/hooks';
+import { useExams, useFocusSessions, useGoals, useHabits, useProjects, useJournalEntry, useReviews, useXpEvents, useNowMinutes, useSettings, useTasks, useToday, useTotalXp, useXpOn } from '../../data/hooks';
 import type { DashboardBlockId, Goal } from '../../data/types';
 import { addDays, formatLong, fromKey, toMinutes, weekday } from '../../domain/dates';
 import { entryHasWriting, linesOf, periodTitle, suggestedPeriods } from '../../domain/journal';
@@ -15,6 +15,9 @@ import { GoalDetail } from '../goals/GoalDetail';
 import { GoalEditor } from '../goals/GoalEditor';
 import { GoalCard, sortActive } from '../goals/GoalsPage';
 import { HomeProjects } from '../projects/HomeProjects';
+import { ExamCard } from '../exams/ExamCard';
+import { sortExams } from '../../domain/exams';
+import '../exams/exams.css';
 import { ChallengeCard } from '../rewards/ChallengeCard';
 import { ChallengeEditor } from '../rewards/ChallengeEditor';
 import { Medal } from '../rewards/Medal';
@@ -49,6 +52,8 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
   const [nameDraft, setNameDraft] = useState('');
   const rest = useMemo(() => new Set(settings.restDates), [settings.restDates]);
   const goals = useGoals();
+  const exams = useExams();
+  const focusSessions = useFocusSessions();
   const projects = useProjects();
   const [goalOpen, setGoalOpen] = useState<string | null>(null);
   const [goalEdit, setGoalEdit] = useState<Goal | null>(null);
@@ -351,6 +356,26 @@ export function TodayPage(props: { onNavigate: (route: string) => void }) {
       ) : null,
 
     projects: projects?.some((p) => p.status === 'active') ? <HomeProjects tasks={tasks} /> : null,
+
+    exams: (() => {
+      if (!exams || !tasks || !focusSessions) return null;
+      // examens des 60 prochains jours
+      const soon = sortExams(exams, today).upcoming.filter((e) => e.date <= addDays(today, 60));
+      if (!soon.length) return null;
+      return (
+        <div className="card">
+          <div className="card-head">
+            <h2 className="row" style={{ gap: 6 }}>
+              <GraduationCap size={18} /> Examens à venir
+            </h2>
+            <button className="btn ghost small" onClick={() => props.onNavigate('exams')}>Tout voir</button>
+          </div>
+          {soon.slice(0, 3).map((e) => (
+            <ExamCard key={e.id} exam={e} tasks={tasks} sessions={focusSessions} today={today} compact onOpen={() => props.onNavigate('exams')} />
+          ))}
+        </div>
+      );
+    })(),
 
     challenges: (() => {
       const running = (rewards?.challenges ?? []).filter(({ c, p }) => p.state === 'active' || (p.state === 'success' && c.start <= today && today <= c.end));

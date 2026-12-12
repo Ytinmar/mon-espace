@@ -55,6 +55,7 @@ export interface Task {
   postponedCount: number;
   goalId?: ID; // objectif auquel la tâche contribue
   projectId?: ID; // projet auquel la tâche appartient
+  examId?: ID; // séance de révision (ou l'examen lui-même, pour un événement)
   createdAt: number;
   updatedAt: number;
 }
@@ -119,7 +120,7 @@ export interface Settings {
   badgesSeen?: string[]; // badges déjà annoncés (absent = pas encore initialisé)
 }
 
-export type DashboardBlockId = 'progress' | 'journal' | 'overdue' | 'schedule' | 'habits' | 'flexible' | 'inbox' | 'goals' | 'projects' | 'challenges' | 'level';
+export type DashboardBlockId = 'progress' | 'journal' | 'overdue' | 'schedule' | 'habits' | 'flexible' | 'inbox' | 'goals' | 'projects' | 'challenges' | 'exams' | 'level';
 export interface DashboardBlock {
   id: DashboardBlockId;
   visible: boolean;
@@ -368,6 +369,33 @@ export interface Challenge {
   checks: DayKey[]; // 'manual' : jours cochés
   color: string;
   abandoned: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+// ---------- Examens ----------
+
+/** Plan de révision : les séances sont créées comme des tâches datées, réparties jusqu'à la veille de l'examen. */
+export interface RevisionPlan {
+  from: DayKey; // premier jour de révision
+  sessions: number; // nombre total de séances (déjà faites comprises)
+  duration: number; // minutes par séance
+  restDays: number[]; // jours sans révision (0 = lundi)
+  maxPerDay: number; // séances au plus par jour
+}
+
+export interface Exam {
+  id: ID;
+  subject: string; // matière
+  date: DayKey;
+  start?: string; // HH:mm — présent = l'examen apparaît dans le planning
+  duration?: number; // durée de l'épreuve (minutes)
+  location?: string;
+  notes?: string;
+  categoryId?: ID;
+  color: string;
+  plan?: RevisionPlan;
+  eventTaskId?: ID; // événement « Examen : … » dans le planning
   createdAt: number;
   updatedAt: number;
 }

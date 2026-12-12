@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { db } from './db';
 import { DEFAULT_SETTINGS } from './defaults';
-import type { Category, Challenge, Folder, Goal, GoalSnapshot, Habit, HabitLog, FocusSession, JournalEntry, Note, Project, Review, Settings, Task, XpEvent } from './types';
+import type { Category, Challenge, Exam, Folder, Goal, GoalSnapshot, Habit, HabitLog, FocusSession, JournalEntry, Note, Project, Review, Settings, Task, XpEvent } from './types';
 import { todayKey } from '../domain/dates';
 
 // Hooks « vivants » : l'écran se met à jour automatiquement à chaque modification de la base.
@@ -126,4 +126,8 @@ export function useNotes(): Note[] | undefined {
 
 export function useChallenges(): Challenge[] | undefined {
   return useLiveQuery(() => db.challenges.orderBy('end').toArray(), []);
+}
+
+export function useExams(): Exam[] | undefined {
+  return useLiveQuery(() => db.exams.toArray(), []);
 }

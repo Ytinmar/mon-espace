@@ -21,6 +21,7 @@ const BLOCK_LABELS: Record<DashboardBlockId, string> = {
   goals: 'Objectifs en cours',
   projects: 'Projets en cours',
   challenges: 'Défis en cours',
+  exams: 'Examens à venir',
   level: 'Niveau et expérience',
 };
 
@@ -235,6 +236,7 @@ const RESTORE_ROWS: [string, string[]][] = [
   ['Entrées de journal et bilans', ['journal', 'reviews']],
   ['Séances de concentration', ['focus']],
   ['Défis', ['challenges']],
+  ['Examens', ['exams']],
 ];
 
 function DataCard({ settings }: { settings: Settings }) {

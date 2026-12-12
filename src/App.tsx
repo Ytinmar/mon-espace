@@ -1,9 +1,10 @@
-import { BarChart3, CalendarDays, Ellipsis, FolderKanban, NotebookPen, Timer, LayoutDashboard, Settings as SettingsIcon, Sparkles, Target, Trophy, type LucideIcon } from 'lucide-react';
+import { BarChart3, CalendarDays, Ellipsis, FolderKanban, GraduationCap, NotebookPen, Timer, LayoutDashboard, Settings as SettingsIcon, Sparkles, Target, Trophy, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSettings } from './data/hooks';
 import { FocusEngine, FocusPill } from './features/focus/FocusEngine';
 import { FocusZen } from './features/focus/FocusZen';
 import { FocusPage } from './features/focus/FocusPage';
+import { ExamsPage } from './features/exams/ExamsPage';
 import { GoalsPage } from './features/goals/GoalsPage';
 import { HabitsPage } from './features/habits/HabitsPage';
 import { JournalPage } from './features/journal/JournalPage';
@@ -19,7 +20,7 @@ import { applyTheme } from './theme/theme';
 import { Sheet, ToastProvider } from './ui/components';
 import { UpdateBanner } from './ui/UpdateBanner';
 
-type Route = 'today' | 'planning' | 'habits' | 'goals' | 'projects' | 'stats' | 'journal' | 'focus' | 'rewards' | 'settings';
+type Route = 'today' | 'planning' | 'habits' | 'goals' | 'projects' | 'exams' | 'stats' | 'journal' | 'focus' | 'rewards' | 'settings';
 
 /** `phone` : présent dans la barre d'onglets de l'iPhone (les autres sont dans « Plus »). */
 const NAV: { route: Route; label: string; short: string; icon: LucideIcon; phone: boolean }[] = [
@@ -28,6 +29,7 @@ const NAV: { route: Route; label: string; short: string; icon: LucideIcon; phone
   { route: 'habits', label: 'Habitudes', short: 'Habitudes', icon: Sparkles, phone: true },
   { route: 'goals', label: 'Objectifs', short: 'Objectifs', icon: Target, phone: false },
   { route: 'projects', label: 'Projets et notes', short: 'Projets', icon: FolderKanban, phone: false },
+  { route: 'exams', label: 'Examens', short: 'Examens', icon: GraduationCap, phone: false },
   { route: 'focus', label: 'Concentration', short: 'Focus', icon: Timer, phone: true },
   { route: 'journal', label: 'Journal', short: 'Journal', icon: NotebookPen, phone: false },
   { route: 'stats', label: 'Statistiques', short: 'Stats', icon: BarChart3, phone: false },
@@ -113,6 +115,7 @@ export function App() {
             {route === 'habits' && <HabitsPage />}
             {route === 'goals' && <GoalsPage />}
             {route === 'projects' && <ProjectsPage />}
+            {route === 'exams' && <ExamsPage />}
             {route === 'stats' && <StatsPage />}
             {route === 'journal' && <JournalPage />}
             {route === 'focus' && <FocusPage />}

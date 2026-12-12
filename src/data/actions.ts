@@ -1,8 +1,9 @@
 // Toutes les écritures passent par ce fichier : l'interface n'accède jamais directement à la base.
 import { db } from './db';
 import { DEFAULT_SETTINGS, defaultCategories } from './defaults';
-import type { Category, Challenge, DayKey, FocusMode, FocusOptions, FocusPreset, FocusSession, Folder, Goal, Habit, JournalEntry, Note, Project, Review, Settings, Task } from './types';
+import type { Category, Challenge, DayKey, Exam, RevisionPlan, FocusMode, FocusOptions, FocusPreset, FocusSession, Folder, Goal, Habit, JournalEntry, Note, Project, Review, Settings, Task } from './types';
 import { addDays, startOfWeek, todayKey } from '../domain/dates';
+import { previewPlan } from '../domain/exams';
 import { XP, capped } from '../domain/xp';
 import { isDone, isWeekly, logMap, weekCount } from '../domain/habits';
 import { goalProgress } from '../domain/goals';
@@ -68,8 +69,9 @@ export async function saveCategory(c: Partial<Category> & { name: string; color:
 }
 
 export async function deleteCategory(id: string): Promise<void> {
-  await db.transaction('rw', [db.categories, db.tasks, db.habits, db.projects, db.challenges], async () => {
+  await db.transaction('rw', [db.categories, db.tasks, db.habits, db.projects, db.challenges, db.exams], async () => {
     await db.categories.delete(id);
+    await db.exams.filter((e) => e.categoryId === id).modify({ categoryId: undefined });
     await db.challenges.filter((c) => c.categoryId === id).modify({ categoryId: undefined });
     await db.tasks.where('categoryId').equals(id).modify({ categoryId: undefined });
     await db.habits.filter((h) => h.categoryId === id).modify({ categoryId: undefined });
@@ -676,5 +678,113 @@ export async function markBadgesSeen(ids: string[]): Promise<void> {
     const before = seen.size;
     ids.forEach((id) => seen.add(id));
     if (seen.size !== before || !s.badgesSeen) await db.settings.update('main', { badgesSeen: [...seen] });
+  });
+}
+
+// ---------- Examens ----------
+
+export function newExam(p: Partial<Exam> = {}): Exam {
+  const now = Date.now();
+  return { id: uid(), subject: '', date: addDays(todayKey(), 14), color: '#2f6fed', createdAt: now, updatedAt: now, ...p };
+}
+
+/** Enregistre l'examen et tient à jour son événement dans le planning (seulement s'il a une heure). */
+export async function saveExam(e: Exam): Promise<void> {
+  await db.transaction('rw', db.exams, db.tasks, async () => {
+    const now = Date.now();
+    let eventTaskId = e.eventTaskId;
+    const existing = eventTaskId ? await db.tasks.get(eventTaskId) : undefined;
+    if (e.start) {
+      const fields: Partial<Task> = {
+        kind: 'event',
+        title: `Examen : ${e.subject}`,
+        date: e.date,
+        start: e.start,
+        duration: e.duration ?? 120,
+        categoryId: e.categoryId,
+        notes: [e.location, e.notes].filter(Boolean).join('\n') || undefined,
+        priority: 3,
+        examId: e.id,
+        updatedAt: now,
+      };
+      if (existing) await db.tasks.update(existing.id, fields);
+      else {
+        const t = newTask(fields);
+        eventTaskId = t.id;
+        await db.tasks.put(t);
+      }
+    } else if (existing) {
+      await db.tasks.delete(existing.id);
+      eventTaskId = undefined;
+    }
+    await db.exams.put({ ...e, eventTaskId, updatedAt: now });
+    // les séances de révision suivent la matière et la catégorie
+    await db.tasks
+      .where('examId')
+      .equals(e.id)
+      .filter((t) => t.kind === 'task' && t.status === 'todo')
+      .modify((t) => {
+        t.title = t.title.replace(/^Réviser .*?( \(\d+\/\d+\))?$/, (_m, n: string | undefined) => `Réviser ${e.subject}${n ?? ''}`);
+        t.categoryId = e.categoryId;
+        t.updatedAt = now;
+      });
+  });
+}
+
+/** Séances non faites (elles seront recréées ou supprimées). */
+const pendingRevisions = (examId: string) =>
+  db.tasks
+    .where('examId')
+    .equals(examId)
+    .filter((t) => t.kind === 'task' && t.status === 'todo');
+
+/**
+ * Crée (ou refait) le plan de révision : les séances déjà faites sont gardées,
+ * les autres sont supprimées puis réparties à nouveau jusqu'à la veille de l'examen.
+ */
+export async function applyRevisionPlan(examId: string, plan: RevisionPlan): Promise<number> {
+  return db.transaction('rw', db.exams, db.tasks, db.xp, async () => {
+    const exam = await db.exams.get(examId);
+    if (!exam) return 0;
+    const old = await pendingRevisions(examId).toArray();
+    await db.tasks.bulkDelete(old.map((t) => t.id));
+    const tasks = await db.tasks.where('examId').equals(examId).toArray();
+    const p = previewPlan(exam, plan, tasks, todayKey());
+    const totalPlanned = p.done + p.planned;
+    let n = p.done;
+    const created: Task[] = [];
+    for (const slot of p.slots)
+      for (let i = 0; i < slot.count; i++) {
+        n++;
+        created.push(newTask({ title: `Réviser ${exam.subject} (${n}/${totalPlanned})`, date: slot.day, duration: plan.duration, priority: 2, categoryId: exam.categoryId, examId, createdAt: Date.now() + n }));
+      }
+    await db.tasks.bulkPut(created);
+    // les séances déjà faites prennent la nouvelle numérotation (1/N…)
+    const doneTasks = tasks.filter((t) => t.kind === 'task' && t.status === 'done').sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.createdAt - b.createdAt);
+    for (const [i, t] of doneTasks.entries()) {
+      const title = t.title.replace(/ \(\d+\/\d+\)$/, ` (${i + 1}/${totalPlanned})`);
+      if (title !== t.title) await db.tasks.update(t.id, { title, updatedAt: Date.now() });
+    }
+    await db.exams.update(examId, { plan, updatedAt: Date.now() });
+    return created.length;
+  });
+}
+
+/** Supprime le plan : les séances non faites disparaissent du planning, celles faites restent. */
+export async function removeRevisionPlan(examId: string): Promise<void> {
+  await db.transaction('rw', db.exams, db.tasks, async () => {
+    await pendingRevisions(examId).delete();
+    await db.exams.update(examId, { plan: undefined, updatedAt: Date.now() });
+  });
+}
+
+export async function deleteExam(id: string): Promise<void> {
+  await db.transaction('rw', db.exams, db.tasks, async () => {
+    const e = await db.exams.get(id);
+    await pendingRevisions(id).delete();
+    if (e?.eventTaskId) await db.tasks.delete(e.eventTaskId);
+    // les séances faites restent dans l'historique, sans lien
+    await db.tasks.where('examId').equals(id).modify({ examId: undefined });
+    await db.exams.delete(id);
   });
 }
