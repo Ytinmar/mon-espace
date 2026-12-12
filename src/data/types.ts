@@ -429,3 +429,55 @@ export interface Card {
   createdAt: number;
   updatedAt: number;
 }
+
+// ---------- Notes et moyennes ----------
+
+export interface Semester {
+  id: ID;
+  name: string; // ex. « Semestre 1 »
+  target: number; // moyenne visée (sur 20), 10 par défaut
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Matière (ou UE) d'un semestre. Elle est reliée aux examens et aux fiches par son nom. */
+export interface Course {
+  id: ID;
+  semesterId: ID;
+  name: string;
+  coef: number; // coefficient ou ECTS
+  target?: number; // moyenne visée pour la matière (sinon celle du semestre)
+  color: string;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Grade {
+  id: ID;
+  courseId: ID;
+  label: string; // Partiel, TD, Oral…
+  value?: number; // absente = note à venir
+  outOf: number; // barème (20 en général)
+  coef: number;
+  date?: DayKey;
+  createdAt: number;
+  updatedAt: number;
+}
+
+// ---------- Examens blancs ----------
+
+export interface Quiz {
+  id: ID;
+  date: DayKey;
+  deckIds: ID[];
+  mode: 'mcq' | 'free';
+  total: number;
+  correct: number;
+  seconds: number; // durée réelle
+  missed: ID[]; // fiches ratées
+  byDeck: { deckId: ID; total: number; correct: number }[]; // score par paquet
+  createdAt: number;
+  updatedAt: number;
+}

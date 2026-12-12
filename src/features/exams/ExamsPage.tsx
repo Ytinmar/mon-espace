@@ -6,6 +6,8 @@ import type { Deck, Exam } from '../../data/types';
 import { countdown, sortExams } from '../../domain/exams';
 import { Empty, Segmented } from '../../ui/components';
 import { CardsTab } from './CardsTab';
+import { GradesTab } from './GradesTab';
+import { SubjectsTab } from './SubjectsTab';
 import { ReviewScreen } from './ReviewScreen';
 import { deckStats } from '../../domain/cards';
 import { ExamCard } from './ExamCard';
@@ -13,8 +15,13 @@ import { ExamEditor } from './ExamEditor';
 import { PlanSheet } from './PlanSheet';
 import './exams.css';
 
-type Tab = 'exams' | 'cards';
-const readTab = (): Tab => (window.location.hash.replace('#', '').split('/')[1] === 'fiches' ? 'cards' : 'exams');
+type Tab = 'exams' | 'cards' | 'grades' | 'bilan';
+const SLUGS: Record<Tab, string> = { exams: '', cards: 'fiches', grades: 'notes', bilan: 'bilan' };
+const readTab = (): Tab => {
+  const slug = window.location.hash.replace('#', '').split('/')[1] ?? '';
+  return (Object.keys(SLUGS) as Tab[]).find((t) => SLUGS[t] === slug) ?? 'exams';
+};
+const TITLES: Record<Tab, string> = { exams: 'Examens', cards: 'Fiches', grades: 'Notes', bilan: 'Bilan' };
 
 export function ExamsPage() {
   const [tab, setTabState] = useState<Tab>(readTab);
@@ -24,7 +31,7 @@ export function ExamsPage() {
     return () => window.removeEventListener('hashchange', on);
   }, []);
   const setTab = (t: Tab) => {
-    window.location.hash = t === 'cards' ? 'exams/fiches' : 'exams';
+    window.location.hash = SLUGS[t] ? `exams/${SLUGS[t]}` : 'exams';
   };
   const decks = useDecks();
   const cards = useCards();
@@ -45,10 +52,14 @@ export function ExamsPage() {
     <div className="page">
       <div className="page-head">
         <div>
-          <div className="eyebrow">Révisions</div>
-          <h1>{tab === 'cards' ? 'Fiches' : 'Examens'}</h1>
+          <div className="eyebrow">Études</div>
+          <h1>{TITLES[tab]}</h1>
           <p className="sub">
-            {tab === 'cards'
+            {tab === 'grades'
+              ? 'Tes moyennes par matière, et la note qu’il te faut aux prochains examens.'
+              : tab === 'bilan'
+              ? 'Où tu en es dans chaque matière, pour repérer celle que tu délaisses avant les examens.'
+              : tab === 'cards'
               ? cardsDue
                 ? `${cardsDue} fiche${cardsDue > 1 ? 's' : ''} à réviser aujourd'hui.`
                 : 'Tes fiches de révision, reposées au bon moment pour bien les retenir.'
@@ -69,13 +80,19 @@ export function ExamsPage() {
           options={[
             { value: 'exams', label: 'Examens' },
             { value: 'cards', label: cardsDue ? `Fiches (${cardsDue})` : 'Fiches' },
+            { value: 'grades', label: 'Notes' },
+            { value: 'bilan', label: 'Bilan' },
           ]}
           onChange={setTab}
           label="Section"
         />
       </div>
 
-      {tab === 'cards' ? (
+      {tab === 'grades' ? (
+        <GradesTab />
+      ) : tab === 'bilan' ? (
+        <SubjectsTab />
+      ) : tab === 'cards' ? (
         <CardsTab />
       ) : upcoming.length === 0 ? (
         <div className="card">

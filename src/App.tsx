@@ -29,7 +29,7 @@ const NAV: { route: Route; label: string; short: string; icon: LucideIcon; phone
   { route: 'habits', label: 'Habitudes', short: 'Habitudes', icon: Sparkles, phone: true },
   { route: 'goals', label: 'Objectifs', short: 'Objectifs', icon: Target, phone: false },
   { route: 'projects', label: 'Projets et notes', short: 'Projets', icon: FolderKanban, phone: false },
-  { route: 'exams', label: 'Examens et fiches', short: 'Révisions', icon: GraduationCap, phone: false },
+  { route: 'exams', label: 'Études', short: 'Études', icon: GraduationCap, phone: false },
   { route: 'focus', label: 'Concentration', short: 'Focus', icon: Timer, phone: true },
   { route: 'journal', label: 'Journal', short: 'Journal', icon: NotebookPen, phone: false },
   { route: 'stats', label: 'Statistiques', short: 'Stats', icon: BarChart3, phone: false },

@@ -239,6 +239,8 @@ const RESTORE_ROWS: [string, string[]][] = [
   ['Défis', ['challenges']],
   ['Examens', ['exams']],
   ['Fiches de révision', ['cards']],
+  ['Notes et moyennes', ['grades']],
+  ['Examens blancs', ['quizzes']],
 ];
 
 function DataCard({ settings }: { settings: Settings }) {

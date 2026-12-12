@@ -1,12 +1,17 @@
-import { FileUp, Layers, Play, Plus } from 'lucide-react';
+import { ClipboardCheck, FileUp, Layers, Play, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { newDeck } from '../../data/actions';
-import { useCards, useDecks, useExams, useToday } from '../../data/hooks';
+import { deleteQuiz, newDeck } from '../../data/actions';
+import { useCards, useDecks, useExams, useQuizzes, useToday } from '../../data/hooks';
 import type { Deck } from '../../data/types';
 import { deckStats } from '../../domain/cards';
-import { Bar, Empty } from '../../ui/components';
+import { relativeLabel } from '../../domain/dates';
+import { fmtNote } from '../../domain/grades';
+import { scoreOn20 } from '../../domain/quiz';
+import { Bar, ConfirmButton, Empty } from '../../ui/components';
 import { DeckSheet } from './DeckSheet';
 import { ImportSheet } from './ImportSheet';
+import { QuizScreen } from './QuizScreen';
+import { QuizSetup, type QuizConfig } from './QuizSetup';
 import { ReviewScreen } from './ReviewScreen';
 
 export function CardsTab() {
@@ -17,6 +22,9 @@ export function CardsTab() {
   const [open, setOpen] = useState<{ deck: Deck; isNew: boolean } | null>(null);
   const [importFor, setImportFor] = useState<{ deckId?: string } | null>(null);
   const [reviewing, setReviewing] = useState<Deck[] | null>(null);
+  const [quizSetup, setQuizSetup] = useState<{ deckIds?: string[] } | null>(null);
+  const [quiz, setQuiz] = useState<{ config: QuizConfig; only?: string[]; n: number } | null>(null);
+  const quizzes = useQuizzes() ?? [];
   if (!decks || !cards) return null;
   const sorted = [...decks].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   const stats = new Map(sorted.map((d) => [d.id, deckStats(d, cards, today)]));
@@ -31,6 +39,11 @@ export function CardsTab() {
         <button className="btn" onClick={() => setOpen({ deck: newDeck(), isNew: true })}>
           <Plus size={17} /> Nouveau paquet
         </button>
+        {cards.length > 0 && (
+          <button className="btn" onClick={() => setQuizSetup({})}>
+            <ClipboardCheck size={17} /> Examen blanc
+          </button>
+        )}
         {totalDue > 0 && sorted.length > 1 && (
           <button className="btn" onClick={() => setReviewing(sorted.filter((d) => (stats.get(d.id)?.dueNow ?? 0) > 0))}>
             <Play size={17} /> Tout réviser ({totalDue})
@@ -82,6 +95,53 @@ export function CardsTab() {
         </div>
       )}
 
+      {quizzes.length > 0 && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <div className="card-head">
+            <h2>Examens blancs <span className="count">{quizzes.length}</span></h2>
+          </div>
+          <div className="list">
+            {quizzes.slice(0, 10).map((q) => {
+              const names = q.deckIds.map((id) => decks.find((d) => d.id === id)?.name).filter(Boolean);
+              return (
+                <div className="list-item quiz-hist" key={q.id}>
+                  <span className="quiz-hist-score">{fmtNote(scoreOn20(q.correct, q.total), 1)}</span>
+                  <div className="body" style={{ cursor: 'default' }}>
+                    <div className="title">{names.join(', ') || 'Paquets supprimés'}</div>
+                    <div className="meta">
+                      <span>{relativeLabel(q.date, today)}</span>
+                      <span>{q.correct}/{q.total}</span>
+                      <span>{q.mode === 'mcq' ? 'QCM' : 'Réponse libre'}</span>
+                      <span>{Math.floor(q.seconds / 60)} min {String(q.seconds % 60).padStart(2, '0')}</span>
+                    </div>
+                  </div>
+                  <ConfirmButton className="btn small ghost" label="Effacer" confirmLabel="Confirmer" onConfirm={() => void deleteQuiz(q.id)} />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {quizSetup && (
+        <QuizSetup
+          deckIds={quizSetup.deckIds}
+          onClose={() => setQuizSetup(null)}
+          onStart={(config) => {
+            setQuizSetup(null);
+            setQuiz({ config, n: 0 });
+          }}
+        />
+      )}
+      {quiz && (
+        <QuizScreen
+          key={quiz.n}
+          config={quiz.config}
+          only={quiz.only}
+          onClose={() => setQuiz(null)}
+          onRetry={(ids) => setQuiz({ config: { ...quiz.config, count: 0 }, only: ids, n: quiz.n + 1 })}
+        />
+      )}
       {open && <DeckSheet deck={open.deck} isNew={open.isNew} onClose={() => setOpen(null)} onImport={() => { const id = open.deck.id; setOpen(null); setImportFor({ deckId: id }); }} />}
       {importFor && <ImportSheet deckId={importFor.deckId} onClose={() => setImportFor(null)} />}
       {reviewing && <ReviewScreen decks={reviewing} onClose={() => setReviewing(null)} />}

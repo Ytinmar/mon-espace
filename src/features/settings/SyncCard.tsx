@@ -111,6 +111,8 @@ const ROWS: [string, string[]][] = [
   ['Séances de concentration', ['focus']],
   ['Examens', ['exams']],
   ['Fiches de révision', ['cards']],
+  ['Notes et moyennes', ['grades']],
+  ['Examens blancs', ['quizzes']],
 ];
 
 function SetupSheet({ onClose }: { onClose: () => void }) {

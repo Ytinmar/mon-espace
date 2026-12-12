@@ -1,7 +1,7 @@
 // Toutes les écritures passent par ce fichier : l'interface n'accède jamais directement à la base.
 import { db } from './db';
 import { DEFAULT_SETTINGS, defaultCategories } from './defaults';
-import type { Card, CardGrade, Category, Challenge, DayKey, Deck, Exam, RevisionPlan, FocusMode, FocusOptions, FocusPreset, FocusSession, Folder, Goal, Habit, JournalEntry, Note, Project, Review, Settings, Task } from './types';
+import type { Card, CardGrade, Category, Challenge, Course, DayKey, Deck, Exam, Grade, Quiz, Semester, RevisionPlan, FocusMode, FocusOptions, FocusPreset, FocusSession, Folder, Goal, Habit, JournalEntry, Note, Project, Review, Settings, Task } from './types';
 import { addDays, startOfWeek, todayKey } from '../domain/dates';
 import { previewPlan } from '../domain/exams';
 import { review as reviewCardSrs, START_EASE } from '../domain/cards';
@@ -865,4 +865,84 @@ export async function finishCardSession(deckId: string, reviewed: number, deckNa
   if (await db.xp.get(key)) return false;
   await grantXp(key, todayKey(), 10, `Fiches : ${deckName}`);
   return true;
+}
+
+// ---------- Notes et moyennes ----------
+
+export function newSemester(p: Partial<Semester> = {}): Semester {
+  const now = Date.now();
+  return { id: uid(), name: '', target: 10, order: now, createdAt: now, updatedAt: now, ...p };
+}
+
+export async function saveSemester(s: Semester): Promise<void> {
+  await db.semesters.put({ ...s, updatedAt: Date.now() });
+}
+
+export async function deleteSemester(id: string): Promise<void> {
+  await db.transaction('rw', db.semesters, db.courses, db.grades, async () => {
+    const courses = await db.courses.where('semesterId').equals(id).primaryKeys();
+    await db.grades.where('courseId').anyOf(courses).delete();
+    await db.courses.bulkDelete(courses);
+    await db.semesters.delete(id);
+  });
+}
+
+export function newCourse(semesterId: string, p: Partial<Course> = {}): Course {
+  const now = Date.now();
+  return { id: uid(), semesterId, name: '', coef: 1, color: '#3b82f6', order: now, createdAt: now, updatedAt: now, ...p };
+}
+
+export async function saveCourse(c: Course): Promise<void> {
+  await db.courses.put({ ...c, updatedAt: Date.now() });
+}
+
+export async function deleteCourse(id: string): Promise<void> {
+  await db.transaction('rw', db.courses, db.grades, async () => {
+    await db.grades.where('courseId').equals(id).delete();
+    await db.courses.delete(id);
+  });
+}
+
+export function newGrade(courseId: string, p: Partial<Grade> = {}): Grade {
+  const now = Date.now();
+  return { id: uid(), courseId, label: '', outOf: 20, coef: 1, createdAt: now, updatedAt: now, ...p };
+}
+
+export async function saveGrade(g: Grade): Promise<void> {
+  await db.grades.put({ ...g, updatedAt: Date.now() });
+}
+
+export async function deleteGrade(id: string): Promise<void> {
+  await db.grades.delete(id);
+}
+
+// ---------- Examens blancs ----------
+
+/** Enregistre un examen blanc terminé : +10 XP à partir de 10 réponses données. */
+export async function saveQuiz(q: Omit<Quiz, 'id' | 'createdAt' | 'updatedAt'>, answered: number): Promise<{ id: string; xp: boolean }> {
+  const now = Date.now();
+  const id = uid();
+  await db.quizzes.put({ ...q, id, createdAt: now, updatedAt: now });
+  if (answered < 10) return { id, xp: false };
+  await grantXp(`quiz:${id}`, q.date, 10, `Examen blanc : ${q.correct}/${q.total}`);
+  return { id, xp: true };
+}
+
+export async function deleteQuiz(id: string): Promise<void> {
+  await db.quizzes.delete(id);
+}
+
+/** Les fiches ratées à l'examen blanc reviennent dans les révisions du jour. */
+export async function requeueCards(ids: string[]): Promise<number> {
+  const today = todayKey();
+  return db.transaction('rw', db.cards, async () => {
+    let n = 0;
+    for (const c of await db.cards.bulkGet(ids)) {
+      if (!c) continue;
+      // une fiche jamais vue reste « nouvelle » ; une fiche déjà apprise repasse en apprentissage
+      await db.cards.put(c.reps > 0 ? { ...c, interval: 0, due: today, updatedAt: Date.now() } : { ...c, due: today, updatedAt: Date.now() });
+      n++;
+    }
+    return n;
+  });
 }

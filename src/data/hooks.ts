@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { db } from './db';
 import { DEFAULT_SETTINGS } from './defaults';
-import type { Card, Category, Challenge, Deck, Exam, Folder, Goal, GoalSnapshot, Habit, HabitLog, FocusSession, JournalEntry, Note, Project, Review, Settings, Task, XpEvent } from './types';
+import type { Card, Category, Challenge, Course, Deck, Exam, Grade, Quiz, Semester, Folder, Goal, GoalSnapshot, Habit, HabitLog, FocusSession, JournalEntry, Note, Project, Review, Settings, Task, XpEvent } from './types';
 import { todayKey } from '../domain/dates';
 
 // Hooks « vivants » : l'écran se met à jour automatiquement à chaque modification de la base.
@@ -138,4 +138,20 @@ export function useDecks(): Deck[] | undefined {
 
 export function useCards(): Card[] | undefined {
   return useLiveQuery(() => db.cards.toArray(), []);
+}
+
+export function useSemesters(): Semester[] | undefined {
+  return useLiveQuery(() => db.semesters.orderBy('order').toArray(), []);
+}
+
+export function useCourses(): Course[] | undefined {
+  return useLiveQuery(() => db.courses.toArray(), []);
+}
+
+export function useGrades(): Grade[] | undefined {
+  return useLiveQuery(() => db.grades.toArray(), []);
+}
+
+export function useQuizzes(): Quiz[] | undefined {
+  return useLiveQuery(() => db.quizzes.orderBy('date').reverse().toArray(), []);
 }
