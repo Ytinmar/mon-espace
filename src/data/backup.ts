@@ -8,7 +8,31 @@ export interface BackupFile {
   format: typeof BACKUP_FORMAT;
   version: number;
   exportedAt: string;
+  device?: string; // appareil d'origine (iPad, iPhone, ordinateur)
   tables: Record<string, unknown[]>;
+}
+
+/** Type d'appareil, pour nommer les sauvegardes (l'iPad se présente comme un Mac tactile). */
+export function deviceName(): string {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPod/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/Android/.test(ua)) return 'Android';
+  return 'ordinateur';
+}
+
+/** Nom du fichier : appareil, date et heure, pour ne jamais confondre deux sauvegardes. */
+export function backupFileName(now = new Date()): string {
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `mon-espace-${deviceName()}-${todayKey(now)}-${hh}h${mm}.json`;
+}
+
+/** Nombre d'éléments par table sur cet appareil (pour comparer avec une sauvegarde). */
+export async function currentCounts(): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
+  for (const t of BACKUP_TABLES) counts[t] = await db.table(t).count();
+  return counts;
 }
 
 export async function buildBackup(): Promise<BackupFile> {
@@ -16,7 +40,7 @@ export async function buildBackup(): Promise<BackupFile> {
   await db.transaction('r', BACKUP_TABLES.map((t) => db.table(t)), async () => {
     for (const t of BACKUP_TABLES) tables[t] = await db.table(t).toArray();
   });
-  return { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), tables };
+  return { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), device: deviceName(), tables };
 }
 
 /**
@@ -26,7 +50,7 @@ export async function buildBackup(): Promise<BackupFile> {
  */
 export async function exportBackup(): Promise<'shared' | 'downloaded' | 'cancelled'> {
   const data = await buildBackup();
-  const name = `mon-espace-sauvegarde-${todayKey()}.json`;
+  const name = backupFileName();
   const file = new File([JSON.stringify(data, null, 1)], name, { type: 'application/json' });
   const result = await saveFile(file, 'Sauvegarde Mon espace');
   if (result !== 'cancelled') await markExported();
@@ -69,6 +93,7 @@ function isTouchDevice() {
 
 export interface ImportSummary {
   exportedAt: string;
+  device?: string;
   counts: Record<string, number>;
 }
 
@@ -93,7 +118,7 @@ export async function readBackup(file: File): Promise<{ data: BackupFile; summar
     if (rows !== undefined && !Array.isArray(rows)) throw new Error(`Sauvegarde endommagée (table ${t}).`);
     counts[t] = rows?.length ?? 0;
   }
-  return { data: d as BackupFile, summary: { exportedAt: d.exportedAt ?? '', counts } };
+  return { data: d as BackupFile, summary: { exportedAt: d.exportedAt ?? '', device: typeof d.device === 'string' ? d.device : undefined, counts } };
 }
 
 /** Remplace toutes les données actuelles par celles de la sauvegarde (opération atomique). */

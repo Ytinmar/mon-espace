@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Check as CheckIcon, Download, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { deleteCategory, saveCategory, updateSettings } from '../../data/actions';
-import { exportBackup, readBackup, requestPersistence, restoreBackup, storageInfo, type BackupFile, type ImportSummary } from '../../data/backup';
+import { currentCounts, deviceName, exportBackup, readBackup, requestPersistence, restoreBackup, storageInfo, type BackupFile, type ImportSummary } from '../../data/backup';
 import { PALETTES, SWATCHES } from '../../data/defaults';
 import { useCategories, useSettings } from '../../data/hooks';
 import type { Category, DashboardBlockId, Settings } from '../../data/types';
@@ -223,10 +223,22 @@ function DashboardCard({ settings }: { settings: Settings }) {
   );
 }
 
+const RESTORE_ROWS: [string, string[]][] = [
+  ['Tâches et événements', ['tasks']],
+  ['Habitudes', ['habits']],
+  ['Validations d’habitudes', ['habitLogs']],
+  ['Objectifs', ['goals']],
+  ['Projets et notes', ['projects', 'notes']],
+  ['Entrées de journal et bilans', ['journal', 'reviews']],
+  ['Séances de concentration', ['focus']],
+  ['Défis', ['challenges']],
+];
+
 function DataCard({ settings }: { settings: Settings }) {
   const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<{ data: BackupFile; summary: ImportSummary } | null>(null);
+  const [pending, setPending] = useState<{ data: BackupFile; summary: ImportSummary; here: Record<string, number> } | null>(null);
+  const [guide, setGuide] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<{ persisted: boolean | null; usage?: number }>({ persisted: null });
   useEffect(() => {
@@ -266,7 +278,8 @@ function DataCard({ settings }: { settings: Settings }) {
             if (!f) return;
             try {
               setError(null);
-              setPending(await readBackup(f));
+              const r = await readBackup(f);
+              setPending({ ...r, here: await currentCounts() });
             } catch (err) {
               setError((err as Error).message);
             }
@@ -274,6 +287,17 @@ function DataCard({ settings }: { settings: Settings }) {
         />
       </div>
       <p className="small faint" style={{ marginTop: 8 }}>{last ? `Dernière sauvegarde : ${last}` : 'Aucune sauvegarde pour le moment.'}</p>
+      <button className="btn ghost small" style={{ marginTop: 4, paddingInline: 0 }} onClick={() => setGuide((v) => !v)} aria-expanded={guide}>
+        Passer mes données de l'iPad à l'iPhone (ou l'inverse)
+      </button>
+      {guide && (
+        <ol className="small muted transfer-steps">
+          <li>Sur l'appareil qui a les bonnes données : <b>Réglages → Sauvegarder</b>, puis choisis <b>AirDrop</b> vers l'autre appareil (ou « Enregistrer dans Fichiers » → iCloud Drive).</li>
+          <li>Sur l'autre appareil : ouvre Mon espace <b>depuis son icône</b>, puis <b>Réglages → Restaurer</b>.</li>
+          <li>Choisis le fichier qui porte le nom de l'appareil d'origine, par exemple <code>mon-espace-iPad-…</code> (dans Téléchargements si tu l'as reçu par AirDrop).</li>
+          <li>Vérifie les nombres dans le tableau, puis touche <b>Remplacer mes données</b> et <b>Confirmer le remplacement</b>.</li>
+        </ol>
+      )}
       {error && <p className="small" style={{ color: 'var(--danger)', marginTop: 8 }}>{error}</p>}
 
       <div className="toggle-row" style={{ marginTop: 8 }}>
@@ -317,16 +341,33 @@ function DataCard({ settings }: { settings: Settings }) {
           }
         >
           <p style={{ marginBottom: 10 }}>
-            Sauvegarde du{' '}
+            Sauvegarde faite {pending.summary.device ? <>sur <b>{pending.summary.device}</b> </> : ''}le{' '}
             <b>{pending.summary.exportedAt ? new Date(pending.summary.exportedAt).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' }) : 'date inconnue'}</b>
           </p>
-          <ul className="muted" style={{ margin: 0, paddingLeft: 18 }}>
-            <li>{pending.summary.counts.tasks ?? 0} tâches et événements</li>
-            <li>{pending.summary.counts.habits ?? 0} habitudes ({pending.summary.counts.habitLogs ?? 0} validations)</li>
-            <li>{pending.summary.counts.goals ?? 0} objectifs, {pending.summary.counts.projects ?? 0} projets, {pending.summary.counts.notes ?? 0} notes</li>
-            <li>{pending.summary.counts.journal ?? 0} entrées de journal, {pending.summary.counts.focus ?? 0} séances de concentration</li>
-            <li>{pending.summary.counts.categories ?? 0} catégories, {pending.summary.counts.challenges ?? 0} défis</li>
-          </ul>
+          <table className="restore-table">
+            <thead>
+              <tr>
+                <th />
+                <th>Dans la sauvegarde</th>
+                <th>Sur cet {deviceName() === 'ordinateur' ? 'ordinateur' : 'appareil'} (remplacé)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {RESTORE_ROWS.map(([label, keys]) => (
+                <tr key={label}>
+                  <th>{label}</th>
+                  <td>{keys.reduce((n, k) => n + (pending.summary.counts[k] ?? 0), 0)}</td>
+                  <td>{keys.reduce((n, k) => n + (pending.here[k] ?? 0), 0)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {RESTORE_ROWS.reduce((n, [, keys]) => n + keys.reduce((m, k) => m + (pending.summary.counts[k] ?? 0), 0), 0) <
+            RESTORE_ROWS.reduce((n, [, keys]) => n + keys.reduce((m, k) => m + (pending.here[k] ?? 0), 0), 0) && (
+            <p className="small" style={{ marginTop: 10, color: 'var(--warning)' }}>
+              Cette sauvegarde contient moins de choses que cet appareil. Vérifie que c'est bien le bon fichier (son nom indique l'appareil, la date et l'heure).
+            </p>
+          )}
           <p className="small" style={{ marginTop: 12, color: 'var(--danger)' }}>
             Toutes les données actuelles de cet appareil seront remplacées. Fais d'abord une sauvegarde si tu as un doute.
           </p>

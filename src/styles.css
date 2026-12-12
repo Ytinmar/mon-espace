@@ -275,7 +275,7 @@ p { margin: 0; }
 .sheet-foot { display: flex; gap: 8px; justify-content: space-between; padding: 12px 16px calc(12px + var(--safe-bottom)); border-top: 1px solid var(--line); }
 @media (max-width: 700px) {
   .sheet-backdrop { align-items: flex-end; padding: 0; }
-  .sheet { border-radius: 20px 20px 0 0; max-height: 92vh; width: 100%; }
+  .sheet { border-radius: 20px 20px 0 0; max-height: 92vh; max-height: 92dvh; width: 100%; }
 }
 @keyframes fade { from { opacity: 0; } }
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }

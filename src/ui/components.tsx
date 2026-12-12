@@ -1,9 +1,12 @@
 import { Check as CheckIcon, X } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { SWATCHES } from '../data/defaults';
 import { WEEKDAYS_SHORT } from '../domain/dates';
 
 // ---------- Feuille modale ----------
+// Affichée directement dans <body> : sur iPhone, une feuille ouverte depuis une page restait sinon
+// sous la barre d'onglets du bas (ses boutons, comme « Remplacer mes données », étaient cachés).
 export function Sheet(props: {
   title: string;
   onClose: () => void;
@@ -16,7 +19,7 @@ export function Sheet(props: {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [props.onClose]);
-  return (
+  return createPortal(
     <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={props.title} style={props.width ? { width: `min(${props.width}px, 100%)` } : undefined}>
         <div className="sheet-head">
@@ -28,7 +31,8 @@ export function Sheet(props: {
         <div className="sheet-body">{props.children}</div>
         {props.footer && <div className="sheet-foot">{props.footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -7,7 +7,7 @@ Elle s'installe sur l'écran d'accueil de l'iPad et de l'iPhone et fonctionne **
 
 - Elles sont enregistrées **uniquement sur l'appareil**, dans la mémoire de l'application. Rien n'est envoyé sur Internet.
 - L'iPad et l'iPhone ont **chacun leurs propres données** : il n'y a pas de synchronisation entre les deux.
-- Pour passer des données d'un appareil à l'autre, fais **Réglages → Sauvegarder** sur le premier, puis **Réglages → Restaurer** sur le second (le fichier passe par AirDrop, Fichiers ou iCloud Drive).
+- Pour passer des données d'un appareil à l'autre, fais **Réglages → Sauvegarder** sur le premier, puis **Réglages → Restaurer** sur le second (le fichier passe par AirDrop, Fichiers ou iCloud Drive). Le nom du fichier indique l'appareil, la date et l'heure (ex. `mon-espace-iPad-2026-12-12-13h13.json`), et la fenêtre de restauration compare la sauvegarde avec ce qu'il y a sur l'appareil avant de remplacer.
 - ⚠️ **Supprimer l'icône de l'écran d'accueil efface les données.** Fais une sauvegarde régulièrement (l'application te le rappelle chaque semaine).
 
 ## Ce que contient la version 0.8
