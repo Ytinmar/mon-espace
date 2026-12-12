@@ -1,11 +1,12 @@
 import { AlertTriangle, CheckCircle2, CloudCog, ExternalLink, KeyRound, Loader2, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
-import { connect, disconnect, previewConnect, syncNow, updateToken, useSync, type ConnectPreview, type SyncConfig, type SyncMode } from '../../data/sync';
+import { connect, disconnect, previewConnect, syncNow, SyncError, updateToken, useSync, type ConnectPreview, type SyncConfig, type SyncMode } from '../../data/sync';
 import { parseRepo } from '../../data/syncCore';
 import { ConfirmButton, Sheet, useToast } from '../../ui/components';
 
 const NEW_REPO_URL = 'https://github.com/new?name=mon-espace-donnees&visibility=private&description=Donn%C3%A9es%20de%20Mon%20espace%20(priv%C3%A9)';
 const NEW_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
+const TOKENS_URL = 'https://github.com/settings/personal-access-tokens';
 
 /** Pseudo GitHub déduit de l'adresse de l'app (pseudo.github.io), pour pré-remplir le dépôt. */
 function guessRepo(): string {
@@ -116,19 +117,22 @@ function SetupSheet({ onClose }: { onClose: () => void }) {
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errInfo, setErrInfo] = useState<{ kind: string; suggest?: string } | null>(null);
   const [preview, setPreview] = useState<{ cfg: SyncConfig; p: ConnectPreview } | null>(null);
   const parsed = parseRepo(repo);
   const tok = token.trim();
 
-  async function check() {
-    if (!parsed || !tok) return;
+  async function check(repoName = parsed) {
+    if (!repoName || !tok) return;
     setBusy(true);
     setError(null);
+    setErrInfo(null);
     try {
-      const cfg = { repo: parsed, token: tok };
+      const cfg = { repo: repoName, token: tok };
       setPreview({ cfg, p: await previewConnect(cfg) });
     } catch (e) {
       setError((e as Error).message);
+      if (e instanceof SyncError) setErrInfo({ kind: e.kind, suggest: e.suggest });
     } finally {
       setBusy(false);
     }
@@ -172,8 +176,9 @@ function SetupSheet({ onClose }: { onClose: () => void }) {
                 <ExternalLink size={14} /> Nouvelle clé sur GitHub
               </a>
               <span className="small muted">
-                <b>Token name</b> : Mon espace (iPad, par exemple) · <b>Expiration</b> : la durée la plus longue proposée · <b>Repository access</b> : « Only select repositories » → mon-espace-donnees ·{' '}
-                <b>Permissions</b> → Repository permissions → <b>Contents : Read and write</b> · puis « Generate token » et <b>copie</b> la clé (elle commence par <code>github_pat_</code>).
+                Le dépôt doit déjà exister (étape 1). <b>Token name</b> : Mon espace (iPad, par exemple) · <b>Expiration</b> : la durée la plus longue proposée · <b>Repository access</b> : change
+                « Public repositories » (choix par défaut, qui ne marche pas) en <b>« Only select repositories »</b> puis choisis mon-espace-donnees ·{' '}
+                <b>Permissions</b> → <b>Contents : Read and write</b> · puis « Generate token » et <b>copie</b> la clé (elle commence par <code>github_pat_</code>).
               </span>
               <span className="small faint">Sur ton autre appareil, refais cette étape pour créer une deuxième clé : chacune peut être supprimée séparément.</span>
             </li>
@@ -191,7 +196,21 @@ function SetupSheet({ onClose }: { onClose: () => void }) {
             </li>
           </ol>
           {error && <p className="small" style={{ color: 'var(--danger)', marginBottom: 10 }}>{error}</p>}
-          <button className="btn primary" disabled={!parsed || !tok || busy} onClick={check}>
+          {errInfo && (errInfo.suggest || errInfo.kind === 'notfound' || errInfo.kind === 'auth') && (
+            <div className="row wrap" style={{ marginBottom: 12 }}>
+              {errInfo.suggest && (
+                <button className="btn small" disabled={busy} onClick={() => { setRepo(errInfo.suggest!); void check(errInfo.suggest); }}>
+                  Utiliser {errInfo.suggest}
+                </button>
+              )}
+              {(errInfo.kind === 'notfound' || errInfo.kind === 'auth') && (
+                <a className="btn small" href={TOKENS_URL} target="_blank" rel="noreferrer">
+                  <ExternalLink size={14} /> Voir mes clés sur GitHub
+                </a>
+              )}
+            </div>
+          )}
+          <button className="btn primary" disabled={!parsed || !tok || busy} onClick={() => void check()}>
             {busy ? <Loader2 size={16} className="spin" /> : null} Vérifier
           </button>
         </>

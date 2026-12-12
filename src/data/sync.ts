@@ -26,8 +26,11 @@ export interface SyncState {
 }
 
 export class SyncError extends Error {
-  constructor(public kind: SyncErrorKind, message: string) {
+  /** nom de dépôt proposé à la place (diagnostic) */
+  suggest?: string;
+  constructor(public kind: SyncErrorKind, message: string, suggest?: string) {
     super(message);
+    this.suggest = suggest;
   }
 }
 
@@ -115,10 +118,47 @@ const contentsPath = (cfg: SyncConfig) => `/repos/${cfg.repo}/contents/${SYNC_PA
 /** Vérifie la clé et le dépôt (qui doit être privé). */
 export async function checkRepo(cfg: SyncConfig): Promise<void> {
   const res = await gh(cfg, `/repos/${cfg.repo}`);
-  if (res.status === 404) throw new SyncError('notfound', 'Dépôt introuvable : vérifie son nom, et que la clé a bien accès à ce dépôt.');
+  if (res.status === 404) throw await diagnoseNotFound(cfg);
   if (!res.ok) throw new SyncError('other', `GitHub a répondu une erreur (${res.status}).`);
   const repo = (await res.json()) as { private?: boolean };
   if (!repo.private) throw new SyncError('public', 'Ce dépôt est PUBLIC : tes données seraient visibles par tout le monde. Rends-le privé (Settings du dépôt → Change visibility) ou crée un dépôt privé.');
+}
+
+/** GitHub répond « introuvable » aussi quand la clé n'a pas accès au dépôt : on cherche la vraie raison. */
+async function diagnoseNotFound(cfg: SyncConfig): Promise<SyncError> {
+  const [owner, name] = cfg.repo.split('/');
+  let login = '';
+  let repos: { full_name: string; private?: boolean }[] | null = null;
+  try {
+    const r = await gh(cfg, '/user');
+    if (r.ok) login = ((await r.json()) as { login?: string }).login ?? '';
+  } catch {
+    /* diagnostic seulement */
+  }
+  try {
+    const r = await gh(cfg, '/user/repos?per_page=100&sort=updated');
+    if (r.ok) repos = (await r.json()) as { full_name: string; private?: boolean }[];
+  } catch {
+    /* diagnostic seulement */
+  }
+  if (login && login.toLowerCase() !== owner.toLowerCase())
+    return new SyncError('notfound', `Cette clé appartient au compte GitHub « ${login} », pas à « ${owner} » : le nom du dépôt doit commencer par ${login}/.`, `${login}/${name}`);
+  const priv = (repos ?? []).filter((r) => r.private);
+  if (repos && priv.length === 0)
+    return new SyncError(
+      'notfound',
+      'La clé n’a accès à aucun dépôt privé. Le plus probable : à « Repository access », la clé est restée sur « Public repositories » (le choix par défaut de GitHub). Modifie la clé sur GitHub (bouton ci-dessous, puis « Edit ») : choisis « Only select repositories » → mon-espace-donnees, et vérifie « Contents : Read and write ». Si le dépôt n’existe pas encore, crée-le d’abord (étape 1).',
+    );
+  if (priv.length) {
+    const similar = priv.find((r) => /mon.?espace|donn/i.test(r.full_name.split('/')[1] ?? ''));
+    const names = priv.slice(0, 5).map((r) => r.full_name).join(', ');
+    return new SyncError(
+      'notfound',
+      `La clé a accès à : ${names}${priv.length > 5 ? '…' : ''} — mais pas à « ${cfg.repo} ». Vérifie le nom du dépôt, ou ajoute-le à la clé sur GitHub (« Only select repositories »).`,
+      similar && similar.full_name.toLowerCase() !== cfg.repo.toLowerCase() ? similar.full_name : undefined,
+    );
+  }
+  return new SyncError('notfound', 'Dépôt introuvable : vérifie son nom, qu’il a bien été créé, et que la clé a accès à ce dépôt (« Only select repositories »).');
 }
 
 interface Remote {
